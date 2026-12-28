@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bottles: bottle logging at its simplest</title>
+<meta name="description" content="Bottles is a very simple baby bottle tracker for iPhone, with a Home Screen widget.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&display=swap">
+<style>
+/* Layout: the page is the app's own screen. Big left-aligned type over a sky that goes from blue to a rising sun as you scroll, then night. */
+:root{color-scheme:light;--sky:#b9d6f6;--ink:#14263a;--sun:#ffd25e;--haze:#fae5cb;--night:#0a0c10;--gold:#e9b65c;--display:'Schibsted Grotesk',system-ui,sans-serif;--body:'Schibsted Grotesk',system-ui,sans-serif}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--sky);color:var(--ink);font:19px/1.5 var(--body);overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2,p,figure{margin:0}
+h1,h2{font-family:var(--display);font-weight:500;text-wrap:balance}
+.wrap{max-width:1080px;margin:0 auto;padding:0 28px}
+a{color:inherit}
+:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+@keyframes btl-in{from{opacity:0}}@keyframes btl-word{from{opacity:0}}@keyframes btl-out{to{opacity:0}}
+@keyframes up{from{transform:translateY(100%)}}@keyframes fade{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+
+<style>
+#sky{position:fixed;inset:0;z-index:-1;background:var(--sky)}
+.phone{position:relative;overflow:hidden;width:100%;aspect-ratio:390/844;border-radius:11.3%/5.2%;background:var(--sky);box-shadow:0 0 0 7px var(--ink),0 30px 60px -20px rgba(20,38,58,.35);-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+.phone .app{position:absolute;left:0;top:0;width:390px;height:844px;transform-origin:0 0}
+.phone input::placeholder{color:inherit;opacity:.7}.phone #thing::placeholder{opacity:.45}
+.phone button{-webkit-tap-highlight-color:transparent;transition:scale .15s}
+.phone button:active{scale:.97}
+.up,.fade{position:absolute;inset:0}
+.up{animation:up .35s cubic-bezier(.2,.8,.2,1)}.fade{animation:fade .2s}
+</style>
+<div id="sky" aria-hidden="true"></div>
+
+<style>
+.hero{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:64px;align-items:center;padding-top:72px;padding-bottom:96px}
+.hero img{display:block;width:84px;height:84px;border-radius:19px;box-shadow:0 10px 24px -10px rgba(20,38,58,.45)}
+.hero h1{margin-top:36px;font-size:clamp(76px,13vw,168px);line-height:.9;letter-spacing:-.055em}
+.hero .tag{margin-top:28px;max-width:11em;font-size:clamp(30px,4.2vw,46px);line-height:1.05;font-weight:500;letter-spacing:-.035em}
+.hero .where{margin-top:28px;font-size:19px}
+.hero figcaption{margin-top:22px;font-size:15px;line-height:1.4;text-align:center}
+@media(max-width:820px){.hero{grid-template-columns:1fr;gap:56px;padding-top:48px;padding-bottom:72px}.hero figure{width:min(330px,100%);margin:0 auto}}
+</style>
+<header class="wrap hero">
+<div>
+<img src="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCADAAMADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD7m3ijcKh30b6+4sfH3Jtwo3iod9G+iwXJtwo3Cod9G+iwXJt4o3Cod9G+iwXJtwo3iod9G+iwXJtwo3Cod9G+iwXJt4o3Cod9G+iwXJtwo3iod9G+iwXJtwo3Cod9G+iwXJt4o3Cod9G+iwXJtwo3iod9G+iwXJtwpdwqDfRvosFyLf70b6i3+9G+tbEEu+jf71Fvo3+9FgJd9G+ot9G+iwEu/wB6N9Rb/ejfRYCXfRv96i30b/eiwEu+jfUW+jfRYCXf70b6i3+9G+iwEu+jf71Fvo3+9FgJd9G+ot9G+iwEu/3o31Fv96N9FgJd9G/3qLfRv96LAS76N1Rb6N1FguQ7/ejfUW6jdWljO5Lvo3+9RbqN1FguS76N1RbqN1FguS7/AHo31Fuo3UWC5Lvo3+9RbqN1FguS7qWLzLiZIYY2llc4VEXLE+wqBnwDXT/CYLceK7lmGTDall9iWUfyzWNafsacqnY1pR9rUUO5z8okt53hmjaKVDhkdcMp9xSbq6H4shbfxXbMowZrUM3uQzD+WK5hXyBzRRn7WnGp3CrH2c3DsTb6N/vUW6jdW1jK5Lvo31Fuo3UWC5Lv96N9RbqN1FguS76N/vUW6jdRYLku+jdUW6jdRYLkO+jfUO6jdWtiLk2+jfUO6jdRYLk2+jfUO6jdRYLk2+jfUO6jdRYLk2+kMmBUW6mxwy395b2cHM1xIsSfUnH/ANek9FdjWuhteHfDGoeK5HFqFit0OHuZc7FPoPU+wr1Lwb4JtvCEc7JM11dz4Ekzrt4HRVHYc1raVpsGi6dBZWy7YYV2j39Sfcnmrea+PxWOniG4rSPb/M+nw+EhRtJ6yOe8ZeCbXxfHAzzNa3UGRHMi7uD1UjuOK8t8ReGNQ8KSqLpVlt3OEuIs7GPofQ+xr3PNVNW0yDWtOnsrld0MylT7HsR7g80YXHTw7UXrHt/kGIwkK15LSR4IJMil31XkhksLy4s5+JreRon+oOP/AK9O3V9itdUfMbaE2+jfUO6jdRYVybfRvqHdRuosFybfRvqHdRuosFybfRvqHdRuosFyHdRuqLdRurSxNyXdRuqLdRuosFyXdRuqLdRuosFyXdRuqLdRuosFyRnwK6LwP4e1i61G21uytIJ4LaRtguZjEHbBHGATxn0rlZ3wtd/8PfiXoOjeG49P1S+WwuLd3/1qth1ZiwIIB9cYrhxrqRov2Ubt6P0+R14RQlVXtHa2vzOxOpeLx00PSCPfU3/+NUn9peMf+gHo/wD4M3/+NVT/AOFveDf+hgtfyf8A+Jo/4W94N/6GC1/J/wD4mvl/ZVf+fP4S/wAz6L2lP/n7+K/yLn9peMf+gHo//gzf/wCNUo1Hxeeuh6QB7am//wAaql/wt7wb/wBDBa/k/wD8TR/wt7wb/wBDBa/k/wD8TR7Kr/z5/CX+Ye0p/wDP38V/kcN448Paza6jc63e2kEEFzIu8W0xlCNgDkkA849K51XyK7f4hfErQdZ8OSafpd8uoXFw6f6pWwiqwYkkgemMVwED5WvqME6kqK9rGzWi9PmfO4pQjVfs3e+vzLO6jdUW+jdXdY5Lku6jdUW6jdRYLku6jdUW6jdRYLku6l3VDuo3UWC5Duo3VFuo3VrYzJd1G6ot1G6iwEu6jdUW6jdRYCXdQXwKi3UyV8LRYDqPAfhMeLtSmNwzJp9tgy7Dgux6ID26Ek+n1r2Cw8OaTpcQjtdOtYVHcQqSfqTkmuO+CwUeFrmQD5nvXyfXCqBXf7q+OzCvOdeUL6LSx9TgaMI0Yytqxn2G1/59oP8Av0v+FH2K1/59oP8Av0v+FP3Ubq8q7PRshn2G1/59oP8Av0v+FH2G1/59oP8Av0v+FP3UbqLsLIo3/hzSdUiMd1p1rMp9YVBH0IwRXj3jzwoPCOpQm3Zn0+5yYt5yUYdUJ79QQfT6V7furgPjSFPha2kP3kvUwfTKsDXqZfXnCvGF9HpY87HUYSpSnbVHmAfIo3VXifKU/dX2Vj5Yl3Ubqi3UbqLAS7qN1RbqN1FgJd1G6ot1G6iwEW6jdUO+l31rYi5Luo3VDvo30WC5Nuo3VFvpN9FguTbqjnb5KbvqOd/kosFz2D4KtnwfL/1+y/yWu9zXn3wTb/ijpf8Ar9l/kld9mvgsav8AaZ+p9jhH+4h6D80ZpuaTNcVjruPzRmmZpc0WC47NcF8am/4o+L/r9i/k1d1muB+Nbf8AFHRf9fsX8nrtwS/2mn6nJi3+4n6HlMD/ACVJuqrA3yVJvr72x8dcm3Ubqh30u+iwXJd1G6od9G+iwXJt1G6ot9G+iwXId1G4VBvo31pYzuT7qN1Qb6N9FguT7hRuqDfRvosFyfdUc7fJTN9Mmb5KLBc9W+D2rR2fhSWNkZj9skOQR6LXc/8ACQRf88n/ADFeVfDKXb4elH/Ty/8AJa67zvev5p4g4ix2FzXEUaclaMmloj9dyvLqNXBUpyWrS6nT/wDCQRf88n/MUf8ACQRf88n/ADFcx53vR53vXz/+tOYfzr7l/kep/ZWH7fizp/8AhIIv+eT/AJij/hIIv+eT/mK5jzvejzvej/WnMP519y/yD+ysP2/FnT/8JBF/zyf8xXDfGHVo7zwpFGqMp+2RnJI9GrS873rkfibLu8PRD/p5T+TV9Bw/xFjsTmuHo1JK0pJPRHl5pl1Glgqs4rVJ9Ti4G+SpN1VYW+Sn76/pex+RXJ91G4VBvo30rBcn3Ubqg30b6LBcn3CjcKg30b6LBci30b6i30b61sTcl30b6i30b6LBcl30b6i30b6LBcl30yZ8qabvpkz/AC0WC53Hw4l26DKP+nl/5Cur873riPh9OBo0yZ5W4bI/Ba6fz/ev4s4uqOGfYyL/AJ2fv+Rw5stoNfyo0PO96PO96z/P96PP96+R9ue57I0PO96PO96z/P8Aejz/AHo9uHsjQ873rlPiPLu0GIf9PKfyNbfn+9cx8QZwdGhTPLXC4H4NX13CNRzz7BxX86PCzyHLltdv+VnMQv8AKKfvqtE3y1Jvr+07H4Dcl30b6i30b6LBcl30b6i30b6LBcl30b6i30b6LBch3Ubqi3Ub61sZku6jdUW+jdRYCXdRuqLfRvosBLuprnK0zdRuosBb8Na+ug6hIlwdtrcYy39xh0J9u35V38d2sqB0YOhHDKcg15bPCJQQRmqkcdzZE/ZrmW39o3Kivx/i3w8pcQ4p4/C1vZVWkpXV4ytonumnbR73stL3b+6yPimeVUfq1anzwW1nZq/TzR6/9o96PtHvXkZvdW/6CVz/AN/TR9t1b/oJXX/f01+ef8QizP8A6CofdL/I+q/15wf/AD5l+B659o96PtHvXkf23Vv+gldf9/TSi91b/oJXP/f00f8AEIsz/wCgqH3S/wAg/wBecH/z5l+B6zJdrEhd2CIvJZjgCuA8Sa8uvahGlud1rb5w399j1P07fnWDJHc3pH2q5ln9pHLCrcEIiAAGK/Q+E/Dylw9iVj8VW9rVSajZWjG6s3u23bTpa70vZr5XO+KZ5pR+rUYckHvd3btt6L7y2hwtO3VFuo31+wWPhSXdRuqLdRvosBLuo3VFvo3UWAl3Ubqi30b6LARbqN1Q7qN1aWIJt1G6od1G6iwE26jdUO6jdRYCbdRuqHdRuosBNupMiot1G6iwEvFHFRbqN1FgJOPSl4qLdRuosBLkUu6od1G6iwE26jdUO6jdRYCbdRuqHdRuosBNuo3VDuo3UWAm3Ubqh3UbqLARbqN1QeZ70eZWtiLk+6jdUHmUeZ70WC5Puo3VB5lHmUWC5Puo3VB5nvR5lFguT7qN1QeZR5nvRYLk+6jdUHmUeZRYLk+6jdUHme9HmUWC5Puo3VB5lHme9FguT7qN1QeZR5lFguT7qN1QeZ70eZRYLk+6jdUHmUeZ70WC5Puo3VB5lG+iwXP/2Q==" alt="Bottles app icon: a white baby bottle on blue" width="84" height="84">
+<h1>Bottles</h1>
+<p class="tag">Bottle logging at its simplest.</p>
+<p class="where">For iPhone. Not on the App Store yet.</p>
+</div>
+<figure>
+<div class="phone" data-start="home"><div class="app"></div></div>
+<figcaption>This phone works. Tap the plus.<br>The bottles in it are samples.</figcaption>
+</figure>
+</header>
+
+<style>
+.qa{display:grid;gap:72px;padding-bottom:120px}
+.qa section{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:16px 48px;align-items:start}
+.qa h2{font-size:30px;line-height:1.1;letter-spacing:-.03em}
+.qa p{max-width:31em;font-size:21px;line-height:1.45}
+.qa p+p{margin-top:.7em}
+.qa figure{grid-column:2;width:250px;margin-top:20px}
+.phone[data-loop] .app{pointer-events:none}
+.tap{position:absolute;left:50%;top:85.55%;width:17%;aspect-ratio:1;translate:-50% -50%;box-sizing:border-box;border:3px solid var(--ink);border-radius:50%;background:rgba(255,255,255,.45);opacity:0;pointer-events:none}
+.tap.on{animation:tap .9s ease-out}
+@keyframes tap{0%{opacity:0;scale:1.6}35%{opacity:1;scale:1}60%{opacity:1;scale:.82}100%{opacity:0;scale:1.1}}
+@media(max-width:820px){.qa{gap:56px;padding-bottom:88px}.qa section{grid-template-columns:1fr}.qa figure{grid-column:1}.qa h2{font-size:27px}.qa p{font-size:19px}}
+</style>
+<main>
+<div class="wrap qa">
+<section>
+<h2>What is this?</h2>
+<div><p>An iPhone app for the question you ask all day and all night. When was the last bottle?</p><p>Open it and the answer fills the screen.</p></div>
+</section>
+<section>
+<h2>Why did you make it?</h2>
+<div><p>We have a baby, and we kept asking each other that question. I wanted an app that answers it and does nothing else.</p></div>
+</section>
+<section>
+<h2>How do I log a bottle?</h2>
+<div><p>Tap the plus. The time runs back to zero and the sky clears.</p><p>If you forgot to log one, roll the time back first. The amount works the same way, in ml or oz.</p></div>
+<figure role="img" aria-label="Animation: a tap on the plus logs a bottle. The time runs back from 2 hours 14 minutes to 0 minutes, and the sun goes down."><div class="phone" data-start="home" data-loop><div class="app"></div><div class="tap"></div></div></figure>
+</section>
+<section>
+<h2>Can it be even simpler?</h2>
+<div><p>The Home Screen widget shows the last bottle, and its button logs a new one, for even simpler logging.</p></div>
+<figure><div class="phone" data-start="widget"><div class="app"></div></div></figure>
+</section>
+<section>
+<h2>Can two of us use it?</h2>
+<div><p>Yes. Copy a link in settings and send it. Both phones then show the same bottles.</p></div>
+</section>
+<section>
+<h2>Where do my bottles go?</h2>
+<div><p>They stay on your iPhone, and in your own iCloud when you share. There is no account to create.</p></div>
+</section>
+<section>
+<h2>What else does it do?</h2>
+<div><p>Very little, on purpose. There is a history you can correct, and you choose the time between bottles.</p></div>
+</section>
+</div>
+
+<style>
+.night{background:var(--night);color:var(--gold);color-scheme:dark}
+.night .wrap{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:64px;align-items:center;padding-top:112px;padding-bottom:112px}
+.night h2{font-size:clamp(56px,9vw,112px);line-height:.94;letter-spacing:-.05em}
+.night p{margin-top:28px;max-width:25em;font-size:21px;line-height:1.45}
+.night .phone{box-shadow:0 0 0 7px #1b2028}
+@media(max-width:820px){.night .wrap{grid-template-columns:1fr;gap:56px;padding-top:80px;padding-bottom:80px}.night figure{width:min(290px,100%);margin:0 auto}.night p{font-size:19px}}
+</style>
+<section class="night" id="night">
+<div class="wrap">
+<div>
+<h2>And at 3&nbsp;AM?</h2>
+<p>The screen goes almost black, and the words carry the color instead, from blue to yellow. A bright phone wakes nobody up.</p>
+</div>
+<figure><div class="phone" data-start="home" data-time="night"><div class="app"></div></div></figure>
+</div>
+</section>
+</main>
+
+<style>
+footer{background:var(--night);color:var(--gold);color-scheme:dark}
+footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between;padding-top:28px;padding-bottom:44px;border-top:1px solid rgba(233,182,92,.25);font-size:16px}
+</style>
+<footer>
+<div class="wrap"><span>Bottles, for iPhone</span><span>Made between bottles.</span></div>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script>
+{
+const h = React.createElement, Fragment = React.Fragment, DCLogic = React.Component;
+
+// ---- What the app knows and does (the same code as the prototype)
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    const start = props.start || 'home', now = props.now0;
+    const past = [[95, 290, 480, 655, 850, 1045, 1240], [40, 240, 415, 610, 800, 975, 1170, 1370], [130, 325, 500, 700, 880, 1075, 1265], [60, 255, 450, 630, 830, 1010, 1205, 1395], [150, 340, 535, 720, 905, 1100, 1290], [45, 230, 430, 615, 805, 1000, 1190, 1380]];
+    const logs = this.props.time !== 'night' ? [170, 365, 560] : [];
+    past.forEach((d, i) => d.forEach((m) => logs.push(m - (6 - i) * 1440)));
+    this.state = {
+      started: !['empty', 'intro'].includes(start), logs: ['empty', 'intro'].includes(start) || start === 'fresh' ? [] : start === 'first' ? [now] : start === 'deleted' ? logs.filter((t) => t !== 365) : logs, first: !['empty', 'intro'].includes(start) && start !== 'fresh' && start !== 'first', done: ['done', 'history', 'swiped', 'deleted'].includes(start), k: 1, was: null, land: false, hint: true, page: start === 'history' || start === 'swiped' || start === 'deleted' ? 'history' : start === 'widget' ? 'widget' : ['settings', 'off', 'rolling', 'rollfrom', 'changed', 'waiting', 'units'].includes(start) ? 'settings' : 'main',
+      amount: start === 'set' ? 150 : 120, setAt: start === 'set' ? now - 25 : null, amt: start === 'amount' || start === 'ounces' ? 150 : null,
+      unit: start === 'ounces' ? 'oz' : 'ml',
+      name: ['empty', 'intro'].includes(start) || props.named === 'no' ? '' : 'Niko', intro: start === 'intro', arrived: false,
+      nightOn: true, from: '00:00', to: '06:00', hours: 4, other: ['on', 'new'].includes(props.second), thing: ['on', 'new'].includes(props.second) ? String(props.thing || 'medicine') : '',
+      draft: start === 'off' ? { nightOn: false } : start === 'units' ? { unit: 'oz' } : start === 'changed' || start === 'rolling' ? { hours: 3 } : {}, roll: start === 'rolling' ? 'hours' : start === 'rollfrom' ? 'from' : null, share: start === 'waiting' ? 'copied' : 'none',
+      pick: start === 'pick' ? { at: now - Number(props.back ?? 25), old: null } : start === 'fix' ? { at: 365, old: 365 } : null
+    };
+    // The second thing to track keeps its own list. Whichever screen is showing owns logs, first, done and setAt; the other waits in rest.
+    const waiting = { logs: [], first: props.second === 'on', done: false, setAt: null };
+    // Entries logged under a name the second screen no longer has. They stay in the history with that name.
+    this.state.old = [];
+    this.state.screen = props.track === 'other' ? 1 : 0;
+    this.state.rest = this.state.screen ? { logs: this.state.logs, first: this.state.first, done: this.state.done, setAt: this.state.setAt } : waiting;
+    if (this.state.screen) Object.assign(this.state, waiting, { started: true });
+    this.raf = 0; this.w = null; this.g = null; this.moved = false;
+    this.state.sw = start === 'swiped' ? { t: now === 880 ? 'a365' : 'a-60', dx: -104 } : null;
+  }
+  // The intro: a few big words that arrive one at a time, stay long enough to read, then make room for the name.
+  introPlan() {
+    const lines = ({
+      '1': ['Bottle', 'logging', 'at its', 'simplest'], '2': ['Just', 'log the', 'bottle'], '3': ['One tap', 'per', 'bottle'],
+      '4': ['When', 'was the', 'last', 'bottle?'], '5': ['Fed.', 'Logged.', 'Done.']
+    })[String(this.props.say ?? '1')] || ['Bottle', 'logging', 'at its', 'simplest'];
+    const count = lines.join(' ').split(' ').length, hold = !!this.props.hold;
+    let k = 0;
+    const at = () => { const d = 0.3 + 0.45 * k + (k === count - 1 ? 0.3 : 0); k++; return hold ? 'none' : 'btl-word 0.5s ease-out ' + d.toFixed(2) + 's both'; };
+    const last = 0.3 + 0.45 * (count - 1) + 0.3, out = last + 0.5 + 1.6;
+    return { label: lines.join(' '), out, total: out + 0.6, lines: lines.map((line) => { const [a, b = ''] = line.split(' '); return { a, b, gap: b ? '0.22em' : '0', aa: at(), ba: b ? at() : 'none' }; }) };
+  }
+  // What changes when the other screen comes forward: 0 is bottles, 1 is the second thing.
+  swap(n) {
+    const st = this.state;
+    if (n === st.screen || (n === 1 && !st.other)) return {};
+    return { screen: n, ...st.rest, rest: { logs: st.logs, first: st.first, done: st.done, setAt: st.setAt }, k: 1, was: null, pick: null, amt: null, pressed: false };
+  }
+  turn(n) { cancelAnimationFrame(this.raf); this.setState(this.swap(n)); }
+  componentDidMount() {
+    if (this.state.intro && !this.props.hold) this.opening = setTimeout(() => this.setState({ intro: false, arrived: true }), this.introPlan().total * 1000);
+  }
+  componentWillUnmount() { clearTimeout(this.opening); clearTimeout(this.copied); cancelAnimationFrame(this.raf); }
+  run(ms) {
+    cancelAnimationFrame(this.raf);
+    if (typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches) { this.setState({ k: 1 }); return; }
+    let t0 = null;
+    const step = (t) => {
+      if (t0 === null) t0 = t;
+      const k = Math.min(1, (t - t0) / ms);
+      this.setState({ k });
+      if (k < 1) this.raf = requestAnimationFrame(step);
+    };
+    this.raf = requestAnimationFrame(step);
+  }
+  fmt(t) {
+    const m = ((t % 1440) + 1440) % 1440;
+    return { c: (Math.floor(m / 60) % 12 || 12) + ':' + String(m % 60).padStart(2, '0'), s: m < 720 ? 'AM' : 'PM' };
+  }
+  full(t) { const f = this.fmt(t); return f.c + ' ' + f.s; }
+  paint(look, t) {
+    const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const mix = (a, b, k) => a.map((v, n) => Math.round(v + (b[n] - v) * Math.max(0, Math.min(1, k))));
+    const css = (c, a) => a === undefined ? 'rgb(' + c.join(',') + ')' : 'rgba(' + c.join(',') + ',' + a.toFixed(3) + ')';
+    const u = Math.max(0, Math.min(1, t)), over = Math.max(0, Math.min(1, (t - 1) * 3));
+    const sky = [185, 214, 246], haze = [250, 229, 203], sun = [255, 210, 94], warm = mix(sun, [255, 179, 71], over);
+    // A painted sky: four colors from top to bottom, at four moments.
+    const skies = [['#A6C8F2', '#C4DBF6', '#DDE9F7', '#EEF0F5'], ['#AFC6EE', '#D6C8E8', '#F5C6CC', '#FAD6AE'], ['#C9B8E4', '#F3ABBB', '#FFA06E', '#FFD25E'], ['#EBA0B8', '#FF9163', '#FF7F45', '#FFC544']];
+    const at = u < 0.5 ? [0, u * 2] : over > 0 ? [2, over] : [1, u * 2 - 1];
+    const tones = [0, 1, 2, 3].map((n) => mix(hex(skies[at[0]][n]), hex(skies[at[0] + 1][n]), at[1]));
+    const painted = 'linear-gradient(to bottom, ' + [0, 36, 68, 100].map((p, n) => css(tones[n]) + ' ' + p + '%').join(', ') + ')';
+    if (look === 'sky') return painted;
+    if (look === 'sheet') {
+      const where = ' 50% 50% / 92% 96% no-repeat';
+      return 'repeating-linear-gradient(to bottom, rgba(255,255,255,0.09) 0px, rgba(255,255,255,0) 3px, rgba(255,255,255,0) 11px)' + where
+        + ', repeating-linear-gradient(to bottom, rgba(255,255,255,0) 0px, rgba(255,255,255,0.07) 5px, rgba(255,255,255,0) 7px, rgba(255,255,255,0) 29px)' + where
+        + ', ' + painted + where + ', #F4F1EA';
+    }
+    if (look === 'horizon') {
+      const top = mix(hex('#B4D2F5'), hex('#C6C3EA'), u), glow = mix(mix(hex('#DCE9F8'), hex('#FFA06E'), u), hex('#FF7A3D'), over);
+      const pink = mix(hex('#DCE9F8'), hex('#F6B6C4'), u), sea = 0.85 * u + 0.15 * over;
+      return 'linear-gradient(to bottom, ' + css(top) + ' 0%, ' + css(top) + ' ' + (58 - 36 * u) + '%, ' + css(pink) + ' ' + (66 - 13 * u) + '%, ' + css(glow) + ' 66%, '
+        + css(mix(hex('#C6DAF1'), hex('#F9CDA2'), sea)) + ' 66%, ' + css(mix(hex('#B4CDEB'), hex('#EFB38C'), sea)) + ' 100%)';
+    }
+    if (look === 'bands') {
+      const warms = ['#FFD25E', '#FFBE5A', '#FFAB66', '#FF9F80', '#F8A5A6', '#EFB1C6', '#DDB9DD', '#C9BEE8'];
+      return 'linear-gradient(to top, ' + warms.map((w, n) => {
+        const c = mix(mix(mix(hex('#DDE9F8'), hex('#A6C8F2'), n / 7), hex(w), u * 8 - n), hex('#FF8A4A'), over * 0.35);
+        return css(c) + ' ' + n * 12.5 + '%, ' + css(c) + ' ' + (n + 1) * 12.5 + '%';
+      }).join(', ') + ')';
+    }
+    if (look === 'sun') {
+      const r = 60 + 110 * u + 120 * over;
+      return 'radial-gradient(circle at 50% ' + (128 - 70 * u) + '%, ' + css(warm) + ' 0px, ' + css(sun) + ' ' + r + 'px, ' + css(haze) + ' ' + (r + 90 + 160 * u) + 'px, ' + css(mix(sky, haze, over)) + ' ' + (r + 200 + 420 * u) + 'px)';
+    }
+    if (look === 'button') {
+      const r = 40 + 880 * Math.pow(u, 1.3) + 400 * over;
+      return 'radial-gradient(circle at 50% 85.5%, ' + css(warm) + ' 0px, ' + css(sun) + ' ' + r * 0.4 + 'px, ' + css(haze) + ' ' + r * 0.78 + 'px, ' + css(sky) + ' ' + r + 'px)';
+    }
+    if (look === 'arc') {
+      const a = 180 * u, end = mix(sky, haze, over);
+      return 'conic-gradient(from -90deg at 50% 100%, ' + css(warm) + ' 0deg, ' + css(sun) + ' ' + a * 0.55 + 'deg, ' + css(haze) + ' ' + a + 'deg, ' + css(end) + ' ' + Math.min(180, a + 26) + 'deg, ' + css(end) + ' 360deg)';
+    }
+    const blob = (x, y, c, k, size) => 'radial-gradient(circle at ' + x + '% ' + y + '%, ' + css(c, Math.max(0, Math.min(1, k))) + ' 0px, ' + css(c, 0) + ' ' + size + 'px)';
+    return [blob(10, 94, [255, 150, 120], u * 1.1, 140 + 460 * u), blob(94, 76, sun, u * 1.2, 120 + 420 * u), blob(58, 108, warm, 0.25 + u, 160 + 520 * u + 300 * over),
+      blob(18, 38, [214, 184, 232], (u - 0.45) * 1.6, 380), blob(88, 22, [255, 190, 170], (u - 0.7) * 2 + over, 340)].join(', ') + ', linear-gradient(to bottom, rgb(185,214,246), rgb(214,229,248))';
+  }
+  dawn(m, close) {
+    if ((this.props.gradient ?? 'dawn') !== 'dawn') return this.paint(this.props.gradient, m / close);
+    const k = Math.max(0, Math.min(1, (m / close - 1) * 3)), b = Math.pow(Math.min(1, m / close), 1.6) * 170, a = b - 70;
+    return 'linear-gradient(to top, rgb(255,' + Math.round(210 - 31 * k) + ',' + Math.round(94 - 23 * k) + ') ' + a + '%, rgb(250,229,203) ' + (a + b) / 2 + '%, rgb(185,214,246) ' + b + '%)';
+  }
+  // The second screen: something else to track, in one flat color that never changes. At night the words carry it.
+  other(dark) {
+    const flats = { '1': ['#F7BAC9', '#F696B0'], '2': ['#BFE5D2', '#8FD3B4'], '3': ['#D6CDF4', '#B0A0EC'], '4': ['#E7E0C4', '#D8C8A0'] };
+    return (flats[String(this.props.flat ?? '1')] || flats['1'])[dark ? 1 : 0];
+  }
+  tint(m, close) {
+    const cs = [[127, 163, 203], [205, 176, 138], [219, 164, 54], [224, 122, 44]];
+    const v = Math.max(0, Math.min(3, m <= close ? m / close * 2 : 2 + (m / close - 1) * 3)), i = Math.min(2, Math.floor(v));
+    return 'rgb(' + cs[i].map((c, n) => Math.round(c + (cs[i + 1][n] - c) * (v - i))).join(',') + ')';
+  }
+  rise(m, close) {
+    const b = Math.pow(Math.min(1, m / close), 1.6) * 170, a = b - 70;
+    return 'linear-gradient(to top, ' + this.tint(Math.max(close, m), close) + ' ' + a + '%, rgb(205,176,138) ' + (a + b) / 2 + '%, rgb(127,163,203) ' + b + '%)';
+  }
+  renderVals() {
+    const st = this.state, now = this.props.now;
+    // A sample entry stands in for the latest one until something real is logged. The second thing's sample is a little older.
+    const leadFor = (other, done) => (done ? now - 25 : this.props.now0 - Number(this.props.minutesAgo ?? 134)) - (other ? 43 : 0);
+    const lead = leadFor(st.screen === 1, st.done);
+    const logs = (st.first ? [...st.logs, lead] : st.logs).slice().sort((a, b) => b - a);
+    const empty = !logs.length, last = empty ? now : logs[0], real = now - last;
+    const ease = (v) => 1 - Math.pow(1 - Math.max(0, Math.min(1, v)), 3), k = st.k, moving = k < 1 && st.was !== null;
+    const fly = moving && st.land;
+    const m = !moving ? real : fly ? (k < 0.72 ? st.was : real) : Math.round(st.was + (real - st.was) * ease(k));
+    const tone = !moving ? real : fly ? st.was + (real - st.was) * ease((k - 0.3) / 0.6) : m;
+    const f = ease(k / 0.8), h = Math.floor(m / 60), r = m % 60;
+    // The list that is not on screen, for the shared history.
+    const restLead = leadFor(st.screen !== 1, st.rest.done);
+    const restAll = st.rest.first ? [...st.rest.logs, restLead] : st.rest.logs, restLogs = st.other ? restAll : [];
+    const fixOld = (e, at) => this.setState({ old: [...st.old.filter((o) => !(o.t === e.t && o.name === e.name)), ...(at === null ? [] : [{ t: at, name: e.name }])], pick: null, sw: null });
+    const fixRest = (l) => this.setState({ rest: { ...st.rest, logs: [...new Set(l)], first: false }, pick: null });
+    const save = (l, o) => this.setState({ logs: [...new Set(l)], first: false, pick: null, ...o });
+    const p = st.pick;
+    const setAt = (v) => this.setState({ pick: { ...p, at: Math.min(now, Math.max(now - 1440 * 7, v)) } });
+    // One step back lands on the 5 minutes before (12:29, 12:25, 12:20); forward stops at now.
+    const hop = (t, n) => { for (let i = Math.abs(n); i > 0; i--) t = n < 0 ? Math.ceil(t / 5) * 5 - 5 : Math.min(now, Math.floor(t / 5) * 5 + 5); return t; };
+    const rows = [];
+    if (p) for (let i = -2; i <= 2; i++) {
+      const t = hop(p.at, i);
+      if (i > 0 && t === hop(p.at, i - 1)) continue;
+      const f = this.fmt(t);
+      rows.push({ t: f.c, top: [110, 192, 300, 452, 554][i + 2], size: [52, 72, 112, 72, 52][i + 2], op: [0.55, 0.75, 1, 0.75, 0.55][i + 2] });
+    }
+    const dayOf = (t) => {
+      const d = Math.floor(t / 1440) - Math.floor(now / 1440);
+      return d === 0 ? 'Today' : d === -1 ? 'Yesterday' : 'Dec ' + (22 + Math.floor(t / 1440));
+    };
+    const wide = m < 60 ? m + ' min ago' : h + 'h' + String(r).padStart(2, '0') + ' ago';
+    const second = st.screen === 1, close = st.hours * 60, mins = p && p.old === null ? Math.max(0, p.at - last) : tone;
+    const at = (v) => { const [a, b] = v.split(':').map(Number); return a * 60 + b; }, a0 = at(st.from), a1 = at(st.to);
+    const dark = st.nightOn && (a0 <= a1 ? now % 1440 >= a0 && now % 1440 < a1 : now % 1440 >= a0 || now % 1440 < a1);
+    const tint = dark ? (second ? this.other(true) : this.tint(mins, close)) : '#14263A', rise = 'none', on = dark ? '#0A0C10' : '#FFFFFF';
+    const d = { name: st.name, unit: st.unit, nightOn: st.nightOn, from: st.from, to: st.to, hours: st.hours, other: st.other, thing: st.thing, ...st.draft }, put = (v) => this.setState({ draft: { ...st.draft, ...v } });
+    // The word for what this screen tracks, and how wide it is in ems, so "Log your first ..." always fits.
+    const thing = second ? (st.thing.trim() || 'one') : 'bottle';
+    const cap = (w) => w.replace(/^./, (ch) => ch.toUpperCase()), tagWord = cap(st.thing.trim() || 'other');
+    const wordEm = [...thing].reduce((w, ch) => w + ('mwMW'.includes(ch) ? 0.86 : 'iljI.,’\' '.includes(ch) ? 0.26 : 'ftr'.includes(ch) ? 0.36 : 0.57) - 0.045, 0);
+    const canSave = Object.keys(st.draft).some((q) => st.draft[q] !== st[q]) && !(d.other && !String(d.thing).trim());
+    const saveSettings = () => {
+      const name = String(d.thing).trim(), before = st.thing.trim(), same = (a, b) => a.toLowerCase() === b.toLowerCase();
+      const patch = { ...st.draft, thing: st.draft.other === false ? st.thing : name, draft: {}, page: 'main', roll: false };
+      if (st.draft.other === false) Object.assign(patch, this.swap(0));
+      else if (before && name && !same(before, name)) {
+        // A new name starts a new list. What was logged keeps the name it had, and comes back if that name returns.
+        const kept = [...st.old, ...(second ? logs : restAll).map((t) => ({ t, name: before }))];
+        const fresh = { logs: kept.filter((e) => same(e.name, name)).map((e) => e.t), first: false, done: false, setAt: null };
+        patch.old = kept.filter((e) => !same(e.name, name));
+        if (second) Object.assign(patch, fresh, { k: 1, was: null }); else patch.rest = fresh;
+      }
+      this.setState(patch);
+    };
+    const hello = String(this.props.hello ?? '2'), introLook = String(this.props.intro ?? '2'), plan = this.introPlan();
+    const kind = this.props.logButton || 'plus', set = !empty || st.started, sl = st.sl || 0;
+    const calm = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const level = st.amount / 300 * (!moving ? 1 : k < 0.5 ? 1 - ease(k * 2) : ease((k - 0.5) * 2)), my = 116 - level * 70;
+    const down = st.pressed || (moving && k < 0.12), glow = (o) => dark ? tint.replace('rgb(', 'rgba(').replace(')', ',' + o * 0.8 + ')') : 'rgba(20,38,58,' + o + ')';
+    const faceW = { fill: 84, squish: 108 }[kind] || 96, edge = dark ? tint.replace(/\d+/g, (c) => Math.round(c * 0.5)) : '#14263A';
+    const pillBg = dark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.45)';
+    // A value that rolls in place: touch it and the choices above and below appear.
+    const roller = (key, options, text, loop, off) => {
+      const i = Math.max(0, options.indexOf(d[key])), open = st.roll === key, n = options.length;
+      const pick = (j) => loop ? ((j % n) + n) % n : Math.max(0, Math.min(n - 1, j));
+      return {
+        text: text(d[key]), off: !!off, z: open ? 3 : 2, top: open ? -42 : 0, h: open ? 132 : 48, bg: open ? (dark ? '#22262D' : '#FFFFFF') : pillBg,
+        turns: (open ? [-1, 0, 1] : [0]).filter((q) => loop || (i + q >= 0 && i + q < n)).map((q) => ({ t: text(options[pick(i + q)]), y: (open ? 42 : 0) + q * 42, op: q === 0 ? 1 : 0.45 })),
+        down: (e) => { if (off) return; this.h = { key, y: e.clientY, at: i, open, moved: false }; e.currentTarget.setPointerCapture?.(e.pointerId); this.setState({ roll: key }); },
+        move: (e) => {
+          if (!this.h || this.h.key !== key || !e.buttons) return;
+          if (Math.abs(e.clientY - this.h.y) > 8) this.h.moved = true;
+          const next = options[pick(this.h.at - Math.round((e.clientY - this.h.y) / 36))];
+          if (next !== d[key]) put({ [key]: next });
+        },
+        up: () => { if (this.h && (this.h.moved || this.h.open)) this.setState({ roll: null }); this.h = null; },
+        key: (e) => { const q = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0; if (q && !off) put({ [key]: options[pick(i + q)] }); }
+      };
+    };
+    const halfHours = [...Array(48)].map((_, q) => String(Math.floor(q / 2)).padStart(2, '0') + (q % 2 ? ':30' : ':00'));
+    return {
+      fromRoll: roller('from', halfHours, (v) => this.full(at(v)), true, !d.nightOn), toRoll: roller('to', halfHours, (v) => this.full(at(v)), true, !d.nightOn),
+      hoursRoll: roller('hours', [1, 2, 3, 4, 5, 6], (v) => v + (v === 1 ? ' hour' : ' hours')),
+      settings: !p && st.amt === null && st.page === 'settings', openSettings: () => this.setState({ page: 'settings', draft: {}, roll: false }),
+      introShow: empty && !st.started && st.intro, skipIntro: () => { clearTimeout(this.opening); this.setState({ intro: false, arrived: true }); },
+      introLabel: plan.label + '. Continue', introLines: plan.lines,
+      introType: ({
+        '1': { family: 'inherit', size: 96, lead: 0.96, weight: 500, track: '-0.045em', top: 68 },
+        '2': { family: "'Instrument Serif', serif", size: 124, lead: 0.95, weight: 400, track: '-0.015em', top: 54 },
+        '3': { family: "'Caveat', cursive", size: 122, lead: 0.8, weight: 600, track: '0em', top: 56 },
+        '4': { family: "'Fredoka', sans-serif", size: 92, lead: 1, weight: 500, track: '-0.01em', top: 66 }
+      })[introLook] || { family: 'inherit', size: 96, lead: 0.96, weight: 500, track: '-0.045em', top: 68 },
+      introAnim: this.props.hold ? 'none' : 'btl-out 0.6s ease-in ' + plan.out.toFixed(2) + 's both', arrive: st.arrived ? 'btl-in 0.6s ease-out both' : 'none', arrive2: st.arrived ? 'btl-in 0.6s ease-out 0.7s both' : 'none', arrive3: st.arrived ? 'btl-in 0.6s ease-out 1.4s both' : 'none',
+      welcome: empty && !st.started && !st.intro, firstTime: empty && st.started, ready: !empty || st.started, begin: () => this.setState({ started: true }),
+      units: ['ml', 'oz'].map((u) => ({ u, on: d.unit === u, choose: () => put({ unit: u }), bg: d.unit === u ? tint : 'transparent', fg: d.unit === u ? on : tint, label: u === 'ml' ? 'Milliliters' : 'Ounces' })),
+      hello1: hello === '1', hello2: hello === '2', hello3: hello === '3', hello4: hello === '4', hello5: hello === '5', haze: dark ? 'rgba(255,255,255,0.1)' : 'rgba(255,255,255,0.36)', helloPill: hello !== '2' && hello !== '5',
+      baby: empty ? '' : st.name.trim() ? 'Baby ' + st.name.trim() + '’s' : 'Baby’s', lastWord: 'last', firstName: st.name, typeFirst: (e) => this.setState({ name: e.target.value }), draftName: d.name, typeName: (e) => put({ name: e.target.value }),
+      // Save shows once something changed. A second screen needs its name first.
+      changed: canSave, saveSettings,
+      enterSave: (e) => { if (e.key === 'Enter' && canSave) { e.currentTarget.blur(); saveSettings(); } },
+      otherOn: d.other, otherOff: !d.other, otherOp: d.other ? 1 : 0.35, flipOther: () => {
+        // Turning it on puts the cursor in the name, so the keyboard opens with the same tap.
+        const field = typeof document !== 'undefined' ? document.getElementById('thing') : null;
+        if (!d.other && field) { field.disabled = false; field.focus(); }
+        put({ other: !d.other });
+      }, otherKnob: d.other ? 28 : 4, otherTrack: d.other ? tint : pillBg, otherKnobBg: d.other ? on : tint, draftThing: d.thing, typeThing: (e) => put({ thing: e.target.value }),
+      nightOn: d.nightOn, locked: !d.nightOn, lockOp: d.nightOn ? 1 : 0.35, flip: () => put({ nightOn: !d.nightOn }), knob: d.nightOn ? 28 : 4, track: d.nightOn ? tint : pillBg, knobBg: d.nightOn ? on : tint,
+      from: d.from, to: d.to, setFrom: (e) => put({ from: e.target.value || d.from }), setTo: (e) => put({ to: e.target.value || d.to }),
+      shareBg: st.share === 'none' ? tint : pillBg, shareFg: st.share === 'none' ? on : tint,
+      shareButton: st.share === 'copied' ? 'Link copied' : 'Copy link',
+      shareTap: () => {
+        // Says the link was copied for a moment, then is ready again.
+        this.setState({ share: 'copied' });
+        clearTimeout(this.copied);
+        this.copied = setTimeout(() => this.setState({ share: 'none' }), 1800);
+      },
+      scheme: dark ? 'dark' : 'light',
+      ink: tint, btn: tint, on, pill: pillBg, line: dark ? 'rgba(255,255,255,0.1)' : 'rgba(20,38,58,0.16)',
+      rise, agoInk: tint, clip: 'border-box', del: dark ? '#7A241C' : '#B3352A', delOn: dark ? '#FFD9C8' : '#FFFFFF', wall: dark ? '#0D1218' : '#56708C', wallText: dark ? '#8FA0B0' : '#FFFFFF',
+      main: !p && st.amt === null && st.page === 'main', history: !p && st.amt === null && st.page === 'history', widget: !p && st.amt === null && st.page === 'widget', wide, picking: !!p, half: p ? this.fmt(p.at).s : '', fixing: !!p && p.old !== null, rows,
+      thing, hasAmount: !second, firstSize: second ? Math.min(96, Math.floor(338 / Math.max(1, wordEm))) : 96,
+      dots: st.other && (!empty || st.started), dot1: second ? 0.28 : 1, dot2: second ? 1 : 0.28,
+      otherScreen: () => this.turn(second ? 0 : 1), otherLabel: second ? 'Show bottles' : 'Show ' + (st.thing.trim() || 'the second screen'),
+      ground: dark ? '#0A0C10' : second ? this.other(false) : this.dawn(empty && !st.started && String(this.props.hello) === '3' ? 170 : mins, close),
+      lastAt: this.full(fly && k < 0.8 ? now - st.was : last), full: !empty, empty, oldOp: fly && k < 0.8 ? 1 - ease(k * 3) : 1,
+      agoOp: !fly ? 1 : k < 0.72 ? 1 - ease(k * 4) : ease((k - 0.72) / 0.25), flying: fly && k < 0.8, flyX: 140 + 71 * f, flyY: 612 - 536 * f, flySize: 24 - 2 * f,
+      beat: moving ? 1 - 0.1 * Math.sin(Math.min(1, k * 4) * Math.PI) : 1,
+      touched: () => { if (st.hint) this.setState({ hint: false }); }, hint: !!this.props.tap && st.hint, tapX: Number(String(this.props.tap ?? '0,0').split(',')[0]) - 32, tapY: Number(String(this.props.tap ?? '0,0').split(',')[1]) - 32, drag: String(this.props.tap ?? '').split(',')[2] ?? '', dragUp: String(this.props.tap ?? '').endsWith('down'), dragLeft: String(this.props.tap ?? '').endsWith('left'), nowAt: this.full(now),
+      ago: m < 1 ? '0 min\nago' : (h ? h + (h === 1 ? ' hour\n' : ' hours\n') : '') + (r ? r + ' min\n' : '') + 'ago',
+      logNow: () => {
+        const t = st.page === 'main' ? st.setAt ?? now : now, go = !empty && st.page === 'main';
+        save([...logs, t], { was: go ? real : null, k: go ? 0 : 1, land: false, setAt: null });
+        if (go) this.run(1100);
+      },
+      openPick: () => this.setState({ pick: { at: st.setAt ?? now, old: null }, page: 'main' }),
+      lineAt: this.full(st.setAt ?? now), unit: st.unit, lineMl: (st.unit === 'oz' ? st.amount / 30 : st.amount) + ' ' + st.unit, choosingMl: st.amt !== null, openMl: () => this.setState({ amt: st.amount }), closeMl: () => this.setState({ amt: null }), saveMl: () => this.setState({ amount: st.amt, amt: null }),
+      mls: st.amt === null ? [] : [-2, -1, 0, 1, 2].map((q) => ({ v: st.amt + q * 30, q })).filter((q) => q.v >= 30 && q.v <= 300).map(({ v, q }) => ({ t: st.unit === 'oz' ? v / 30 : v, top: [110, 192, 300, 452, 554][q + 2], size: [52, 72, 112, 72, 52][q + 2], op: [0.55, 0.75, 1, 0.75, 0.55][q + 2] })),
+      mDown: (e) => { this.a = { y: e.clientY, at: st.amt }; e.currentTarget.setPointerCapture?.(e.pointerId); },
+      mMove: (e) => { if (this.a && e.buttons) this.setState({ amt: Math.max(30, Math.min(300, this.a.at - Math.round((e.clientY - this.a.y) / 44) * 30)) }); },
+      mUp: () => { this.a = null; },
+      mWheel: (e) => this.setState({ amt: Math.max(30, Math.min(300, st.amt + Math.sign(e.deltaY) * 30)) }),
+      mKey: (e) => { const q = e.key === 'ArrowUp' ? -30 : e.key === 'ArrowDown' ? 30 : 0; if (q) this.setState({ amt: Math.max(30, Math.min(300, st.amt + q)) }); },
+      checks: false, noChecks: true, logCheck: set && kind === 'check', logSlide: set && kind === 'slide', logBottle: set && kind === 'bottle', logWords: set && kind === 'words',
+      logRound: set && ['ring', 'milk', 'plus', 'dot'].includes(kind), roundRing: kind === 'ring', roundMilk: kind === 'milk', roundPlus: kind === 'plus', roundDot: kind === 'dot',
+      logPress: set && ['key', 'lift', 'fill', 'squish'].includes(kind), faceW, faceX: (120 - faceW) / 2,
+      baseX: kind === 'key' ? 12 : 0, baseW: kind === 'key' ? 96 : 120, baseH: kind === 'key' ? 106 : 120, baseBg: kind === 'key' ? edge : kind === 'fill' ? pillBg : 'transparent',
+      faceBg: kind === 'key' && !dark ? '#34526F' : tint,
+      faceShadow: kind !== 'lift' ? 'none' : down ? '0 1px 3px ' + glow(0.4) : '0 3px 6px ' + glow(0.25) + ', 0 16px 28px ' + glow(0.4),
+      faceMove: { key: down ? 'translateY(9px)' : 'translateY(0px)', lift: down ? 'translateY(3px) scale(0.94)' : 'translateY(-3px) scale(1)', fill: down ? 'scale(1.43)' : 'scale(1)', squish: down ? 'scale(1.09, 0.84)' : 'scale(1, 1)' }[kind] || 'none',
+      faceEase: calm ? 'none' : down ? 'transform 0.07s ease-out, box-shadow 0.07s ease-out' : kind === 'squish' ? 'transform 0.5s cubic-bezier(0.3, 2.4, 0.5, 1)' : 'transform 0.24s ease-out, box-shadow 0.24s ease-out',
+      ringDash: Math.max(0.1, Math.min(1, tone / close) * 282.7) + ' 400',
+      roundMilkPath: 'M0 ' + (94 - level * 92) + ' Q24 ' + (88 - level * 92) + ' 48 ' + (94 - level * 92) + ' T96 ' + (94 - level * 92) + ' V96 H0 Z',
+      plusPath: moving ? 'M38 49 L45 56 L58 41' : 'M48 35 V61 M35 48 H61', rippleR: 48 + (moving ? 34 * ease(k) : 0), rippleOp: moving ? 1 - k : 0,
+      press: () => this.setState({ pressed: true }), letGo: () => { if (st.pressed) this.setState({ pressed: false }); },
+      squeeze: st.pressed ? 0.94 : 1, squeezeEase: calm ? 'none' : 'transform 0.16s ease-out', logWord: moving ? 'Logged' : 'Log bottle', tapWord: moving ? 'Logged' : 'Tap to log',
+      milkInk: dark ? tint : '#FFFFFF', milkPath: 'M8 ' + my + ' Q25 ' + (my - 5) + ' 42 ' + my + ' T76 ' + my + ' V120 H8 Z',
+      slW: 76 + sl, slFade: Math.max(0, 1 - sl / 110), slEase: st.sliding || calm ? 'none' : 'width 0.3s ease-out',
+      slDown: (e) => { this.s = { x: e.clientX, v: 0 }; e.currentTarget.setPointerCapture?.(e.pointerId); this.setState({ sliding: true }); },
+      slMove: (e) => { if (!this.s || !e.buttons) return; this.s.v = Math.max(0, Math.min(258, e.clientX - this.s.x)); this.setState({ sl: this.s.v }); },
+      slUp: () => { if (!this.s) return; const far = this.s.v > 190; this.s = null; this.setState({ sl: 0, sliding: false }); if (far) this.renderVals().logNow(); },
+      slCancel: () => { this.s = null; this.setState({ sl: 0, sliding: false }); },
+      slClick: (e) => { if (e.detail === 0) this.renderVals().logNow(); },
+      openHistory: () => this.setState({ page: 'history' }), openApp: () => this.setState({ page: 'main', sw: null }),
+      close: () => this.setState({ pick: null }),
+      done: () => {
+        if (p.old === null) { this.setState({ pick: null, setAt: p.at === now ? null : p.at }); return; }
+        if (p.past) { fixOld(p.past, p.at); return; }
+        if (p.rest) { fixRest([...restLogs.filter((t) => t !== p.old), p.at]); return; }
+        const next = [...(p.old === null ? logs : logs.filter((t) => t !== p.old)), p.at], go = !empty && p.old === null && p.at > last;
+        save(next, { was: go ? real : null, k: go ? 0 : 1, land: false });
+        if (go) this.run(900);
+      },
+      remove: () => p.past ? fixOld(p.past, null) : p.rest ? fixRest(restLogs.filter((t) => t !== p.old)) : save(logs.filter((t) => t !== p.old), {}),
+      items: [...logs.map((t) => ({ t, mine: true })), ...restLogs.map((t) => ({ t, mine: false })), ...(st.other ? st.old : []).map((e) => ({ t: e.t, mine: null, past: e }))].sort((a, b) => b.t - a.t || (a.mine ? -1 : 1)).map(({ t, mine, past }) => {
+        const id = (past ? 'c' + past.name : mine ? 'a' : 'b') + t, dx = st.sw && st.sw.t === id ? st.sw.dx : 0;
+        const drop = () => past ? fixOld(past, null) : mine ? save(logs.filter((o) => o !== t), { sw: null }) : this.setState({ rest: { ...st.rest, logs: restLogs.filter((o) => o !== t), first: false }, sw: null });
+        return {
+          t: this.full(t), d: dayOf(t), tag: past ? cap(past.name) : mine === second ? tagWord : '', dx, w: Math.max(0, -dx - 8), open: dx < -40, drop,
+          edit: () => {
+            if (this.moved) { this.moved = false; return; }
+            if (dx) this.setState({ sw: null }); else this.setState({ pick: { at: t, old: t, rest: mine === false, past: past || null }, sw: null });
+          },
+          down: (e) => { this.g = { x: e.clientX, from: dx, dx }; this.moved = false; },
+          move: (e) => {
+            if (!this.g || !e.buttons) return;
+            const d = e.clientX - this.g.x;
+            if (!this.moved && Math.abs(d) < 8) return;
+            if (!this.moved) { this.moved = true; e.currentTarget.setPointerCapture?.(e.pointerId); }
+            this.g.dx = Math.max(-300, Math.min(0, this.g.from + d));
+            this.setState({ sw: { t: id, dx: this.g.dx } });
+          },
+          up: () => {
+            if (!this.g) return;
+            const end = this.g.dx; this.g = null;
+            if (!this.moved) return;
+            if (end < -190) drop(); else this.setState({ sw: end < -50 ? { t: id, dx: -104 } : null });
+          }
+        };
+      }),
+      down: (e) => { this.w = { y: e.clientY, at: p.at }; e.currentTarget.setPointerCapture?.(e.pointerId); },
+      move: (e) => { if (this.w && e.buttons) setAt(hop(this.w.at, -Math.round((e.clientY - this.w.y) / 22))); },
+      up: () => { this.w = null; },
+      wheel: (e) => setAt(hop(p.at, Math.sign(e.deltaY))),
+      key: (e) => { if (e.key === 'ArrowUp') setAt(hop(p.at, -1)); if (e.key === 'ArrowDown') setAt(hop(p.at, 1)); }
+    };
+  }
+}
+
+// ---- What the app shows. v holds the values for this moment.
+const view = (v) =>
+  h('div', { onPointerDown: v.touched, style: { position: "relative", width: 390, height: v.tall, overflow: 'hidden', color: v.ink, fontFamily: "'Schibsted Grotesk', sans-serif", userSelect: "none" } },
+      v.main ? h(Fragment, null, 
+        v.full ? h(Fragment, null, 
+          h('button', { onClick: v.openHistory, 'aria-label': `Last ${v.thing} was at ${v.lastAt}. Show history`, style: { position: "absolute", left: "0", top: "80px", width: "390px", height: "340px", padding: "0", border: "0", background: "none", font: "inherit", color: "inherit", textAlign: "left", cursor: "pointer" } },
+            h('span', { style: { position: "absolute", left: "28px", top: "16px", fontSize: "22px", lineHeight: "1.3", whiteSpace: "nowrap" } },
+              `${v.lastWord} ${v.thing} was at `,
+              h('span', { style: { opacity: v.oldOp, textDecoration: "underline", textDecorationThickness: "1.5px", textUnderlineOffset: "5px" } },
+                v.lastAt)),
+            h('span', { style: { position: "absolute", left: "26px", top: "60px", fontSize: "96px", lineHeight: "0.96", fontWeight: "500", letterSpacing: "-0.045em", whiteSpace: "pre", opacity: v.agoOp, color: v.agoInk, padding: "0 12px 20px 0", backgroundImage: v.rise, backgroundSize: "390px 844px", backgroundPosition: "0px -156px", WebkitBackgroundClip: v.clip, backgroundClip: v.clip } },
+              v.ago))) : null,
+        v.introShow ? h(Fragment, null, 
+          h('button', { onClick: v.skipIntro, 'aria-label': v.introLabel, style: { position: "absolute", left: "0", top: "0", width: "390px", height: "100%", padding: "0", border: "0", background: "none", color: "inherit", font: "inherit", textAlign: "left", cursor: "pointer", animation: v.introAnim } },
+            h('span', { style: { position: "absolute", left: "26px", top: `${v.introType.top}px`, fontFamily: v.introType.family, fontSize: `${v.introType.size}px`, lineHeight: v.introType.lead, fontWeight: v.introType.weight, letterSpacing: v.introType.track } },
+              v.introLines.map((l, i) => h(Fragment, { key: i }, h('span', { style: { display: "block", whiteSpace: "nowrap" } },
+                  h('span', { style: { animation: l.aa } },
+                    l.a),
+                  h('span', { style: { marginLeft: l.gap, animation: l.ba } },
+                    l.b))))))) : null,
+        v.welcome ? h(Fragment, null, 
+          h('div', { style: { animation: v.arrive } },
+            v.hello1 ? h(Fragment, null, 
+              h('h1', { style: { position: "absolute", left: "27px", top: "76px", margin: "0", fontWeight: "500", letterSpacing: "-0.045em", fontSize: "60px", lineHeight: "1" } },
+                "An easy",
+                h('br', {  }),
+                "way to log",
+                h('br', {  }),
+                "your baby’s",
+                h('br', {  }),
+                "bottles")) : null,
+            v.hello2 ? h(Fragment, null, 
+              h('h1', { style: { position: "absolute", left: "27px", top: "76px", margin: "0", fontWeight: "500", letterSpacing: "-0.045em", fontSize: "60px", lineHeight: "1" } },
+                "What’s",
+                h('br', {  }),
+                "your baby’s",
+                h('br', {  }),
+                "name?"),
+              h('input', { type: "text", value: v.firstName, onChange: v.typeFirst, placeholder: "Name", 'aria-label': "Baby’s name", autoComplete: "off", maxLength: "20", style: { animation: v.arrive2, position: "absolute", left: "28px", top: "292px", width: "334px", height: "84px", padding: "0", boxSizing: "border-box", border: "0", borderBottom: `3px solid ${v.ink}`, borderRadius: "0", outline: "none", background: "transparent", color: v.ink, userSelect: "text", WebkitUserSelect: "text", font: "inherit", fontSize: "60px", fontWeight: "500", letterSpacing: "-0.045em" } })) : null,
+            v.hello3 ? h(Fragment, null, 
+              h('h1', { style: { position: "absolute", left: "27px", top: "76px", margin: "0", fontWeight: "500", letterSpacing: "-0.045em", fontSize: "64px", lineHeight: "1" } },
+                "Know when",
+                h('br', {  }),
+                "the last",
+                h('br', {  }),
+                "bottle was")) : null,
+            v.hello4 ? h(Fragment, null, 
+              h('svg', { width: "190", height: "248", viewBox: "210 80 604 860", 'aria-hidden': "true", style: { position: "absolute", left: "20px", top: "64px" } },
+                h('path', { d: "M400 262 Q410 186 470 170 Q492 162 492 136 Q492 92 512 92 Q532 92 532 136 Q532 162 554 170 Q614 186 624 262 Z", fill: v.ink }),
+                h('rect', { x: "376", y: "272", width: "272", height: "58", rx: "22", fill: v.ink }),
+                h('circle', { cx: "512", cy: "632", r: "288", fill: v.on, stroke: v.ink, strokeWidth: "14" }),
+                h('path', { d: "M512 452 V632 L634 706", fill: "none", stroke: v.ink, strokeWidth: "56", strokeLinecap: "round", strokeLinejoin: "round" })),
+              h('h1', { style: { position: "absolute", left: "27px", top: "326px", margin: "0", fontWeight: "500", letterSpacing: "-0.045em", fontSize: "50px", lineHeight: "1" } },
+                "One tap for",
+                h('br', {  }),
+                "every bottle")) : null,
+            v.hello5 ? h(Fragment, null, 
+              h('h1', { style: { position: "absolute", left: "27px", top: "76px", margin: "0", fontWeight: "500", letterSpacing: "-0.045em", fontSize: "60px", lineHeight: "1" } },
+                "What’s",
+                h('br', {  }),
+                "your baby’s",
+                h('br', {  }),
+                "name?"),
+              h('input', { type: "text", value: v.firstName, onChange: v.typeFirst, 'aria-label': "Baby’s name", autoComplete: "off", maxLength: "20", style: { position: "absolute", left: "28px", top: "296px", width: "334px", height: "104px", padding: "0 20px", boxSizing: "border-box", border: "0", borderRadius: "28px", outline: "none", background: v.haze, color: v.ink, userSelect: "text", WebkitUserSelect: "text", font: "inherit", fontSize: "60px", fontWeight: "500", letterSpacing: "-0.045em" } })) : null,
+            v.helloPill ? h(Fragment, null, 
+              h('input', { type: "text", value: v.firstName, onChange: v.typeFirst, placeholder: "Baby’s name", 'aria-label': "Baby’s name", autoComplete: "off", maxLength: "20", style: { position: "absolute", left: "28px", top: "468px", width: "334px", height: "56px", padding: "0 22px", userSelect: "text", WebkitUserSelect: "text", boxSizing: "border-box", border: "0", borderRadius: "26px", background: v.pill, color: v.ink, font: "inherit", fontSize: "22px", fontWeight: "500" } })) : null)) : null,
+        v.firstTime ? h(Fragment, null, 
+          h('h1', { style: { position: "absolute", left: "26px", top: "68px", margin: "0", fontSize: `${v.firstSize}px`, lineHeight: "0.96", fontWeight: "500", letterSpacing: "-0.045em", whiteSpace: "nowrap" } },
+            "Log",
+            h('br', {  }),
+            "your",
+            h('br', {  }),
+            "first",
+            h('br', {  }),
+            v.thing)) : null,
+        v.flying ? h(Fragment, null, 
+          h('div', { style: { position: "absolute", left: `${v.flyX}px`, top: `${v.flyY}px`, fontSize: `${v.flySize}px`, lineHeight: "1.3", fontWeight: "500", whiteSpace: "nowrap", pointerEvents: "none" } },
+            v.nowAt)) : null,
+        v.ready ? h(Fragment, null, 
+          h('div', { style: { position: "absolute", left: "0", width: "390px", bottom: "190px", display: "flex", justifyContent: "center", alignItems: "center", gap: "10px", fontSize: "22px" } },
+            v.hasAmount ? h(Fragment, null, 
+              h('button', { onClick: v.openMl, 'aria-label': `Change the amount, ${v.lineMl}`, style: { height: "52px", padding: "0 18px", border: "0", borderRadius: "26px", background: v.pill, color: v.ink, font: "inherit", fontSize: "24px", fontWeight: "500", whiteSpace: "nowrap", cursor: "pointer" } },
+                v.lineMl),
+              h('span', {  },
+                "at")) : null,
+            h('button', { onClick: v.openPick, 'aria-label': `Change the time, ${v.lineAt}`, style: { height: "52px", padding: "0 18px", border: "0", borderRadius: "26px", background: v.pill, color: v.ink, font: "inherit", fontSize: "24px", fontWeight: "500", whiteSpace: "nowrap", cursor: "pointer" } },
+              v.lineAt))) : null,
+        v.logSlide ? h(Fragment, null, 
+          h('button', { onPointerDown: v.slDown, onPointerMove: v.slMove, onPointerUp: v.slUp, onPointerCancel: v.slCancel, onClick: v.slClick, 'aria-label': "Slide to log a bottle", style: { position: "absolute", left: "28px", bottom: "84px", width: "334px", height: "76px", padding: "0", border: "0", borderRadius: "38px", overflow: "hidden", background: v.pill, color: v.ink, font: "inherit", fontSize: "24px", fontWeight: "500", touchAction: "none", cursor: "grab" } },
+            h('span', { style: { position: "absolute", left: "76px", right: "24px", top: "0", lineHeight: "76px", textAlign: "center", opacity: v.slFade } },
+              "Slide to log"),
+            h('span', { style: { position: "absolute", left: "0", top: "0", width: `${v.slW}px`, height: "76px", borderRadius: "38px", background: v.btn, transition: v.slEase } },
+              h('span', { style: { position: "absolute", right: "6px", top: "6px", width: "64px", height: "64px", borderRadius: "32px", background: v.on, display: "flex", alignItems: "center", justifyContent: "center" } },
+                h('svg', { width: "36", height: "36", viewBox: "0 0 38 38", fill: "none", stroke: v.ink, strokeWidth: "2.6", strokeLinejoin: "round", strokeLinecap: "round", 'aria-hidden': "true" },
+                  h('path', { d: "M14.5 10 Q15 6.5 17 6 Q17 2.5 19 2.5 Q21 2.5 21 6 Q23 6.5 23.5 10 Z" }),
+                  h('path', { d: "M12 10 H26 V14 H12 Z" }),
+                  h('path', { d: "M12.5 14 Q10.5 16 10.5 19 V32 Q10.5 35.5 14 35.5 H24 Q27.5 35.5 27.5 32 V19 Q27.5 16 25.5 14" }),
+                  h('path', { d: "M10.5 24 H27.5" })))))) : null,
+        v.logBottle ? h(Fragment, null, 
+          h('button', { onClick: v.logNow, onPointerDown: v.press, onPointerUp: v.letGo, onPointerLeave: v.letGo, onPointerCancel: v.letGo, 'aria-label': `Log a bottle, ${v.lineMl}`, style: { position: "absolute", left: "125px", bottom: "18px", width: "140px", height: "154px", padding: "0", border: "0", background: "none", color: v.ink, font: "inherit", fontSize: "18px", fontWeight: "500", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "space-between", transform: `scale(${v.squeeze})`, transition: v.squeezeEase, cursor: "pointer" } },
+            h('svg', { width: "84", height: "118", viewBox: "0 0 84 118", 'aria-hidden': "true" },
+              h('defs', {  },
+                h('clippath', { id: "logmilk" },
+                  h('rect', { x: "12", y: "40", width: "60", height: "75", rx: "16" }))),
+              h('path', { d: "M30 24 Q31 14 37 12 Q38 3 42 3 Q46 3 47 12 Q53 14 54 24 Z", fill: v.ink }),
+              h('rect', { x: "20", y: "26", width: "44", height: "11", rx: "4", fill: v.ink }),
+              h('rect', { x: "12", y: "40", width: "60", height: "75", rx: "16", fill: v.pill }),
+              h('g', { clipPath: "url(#logmilk)" },
+                h('path', { d: v.milkPath, fill: v.milkInk })),
+              h('rect', { x: "12", y: "40", width: "60", height: "75", rx: "16", fill: "none", stroke: v.ink, strokeWidth: "3.2" })),
+            h('span', { style: { lineHeight: "26px" } },
+              v.tapWord))) : null,
+        v.logWords ? h(Fragment, null, 
+          h('button', { onClick: v.logNow, onPointerDown: v.press, onPointerUp: v.letGo, onPointerLeave: v.letGo, onPointerCancel: v.letGo, style: { position: "absolute", left: "28px", bottom: "84px", width: "334px", height: "76px", padding: "0", border: "0", borderRadius: "38px", background: v.btn, color: v.on, font: "inherit", fontSize: "24px", fontWeight: "500", transform: `scale(${v.squeeze})`, transition: v.squeezeEase, cursor: "pointer" } },
+            v.logWord)) : null,
+        v.dots ? h(Fragment, null, 
+          h('button', { onClick: v.otherScreen, 'aria-label': v.otherLabel, style: { position: "absolute", left: "155px", bottom: "18px", width: "80px", height: "40px", padding: "0", border: "0", background: "none", display: "flex", justifyContent: "center", alignItems: "center", gap: "10px", cursor: "pointer" } },
+            h('span', { style: { width: "8px", height: "8px", borderRadius: "4px", background: v.ink, opacity: v.dot1 } }),
+            h('span', { style: { width: "8px", height: "8px", borderRadius: "4px", background: v.ink, opacity: v.dot2 } }))) : null,
+        v.logRound ? h(Fragment, null, 
+          h('button', { onClick: v.logNow, onPointerDown: v.press, onPointerUp: v.letGo, onPointerLeave: v.letGo, onPointerCancel: v.letGo, 'aria-label': `Log a bottle, ${v.lineMl}`, style: { position: "absolute", left: "147px", bottom: "74px", width: "96px", height: "96px", padding: "0", border: "0", borderRadius: "48px", background: "none", transform: `scale(${v.squeeze})`, transition: v.squeezeEase, cursor: "pointer" } },
+            v.roundRing ? h(Fragment, null, 
+              h('svg', { width: "96", height: "96", viewBox: "0 0 96 96", 'aria-hidden': "true", style: { display: "block" } },
+                h('circle', { cx: "48", cy: "48", r: "45", fill: "none", stroke: v.pill, strokeWidth: "5" }),
+                h('circle', { cx: "48", cy: "48", r: "45", fill: "none", stroke: v.ink, strokeWidth: "5", strokeLinecap: "round", strokeDasharray: v.ringDash, transform: "rotate(-90 48 48)" }),
+                h('circle', { cx: "48", cy: "48", r: "34", fill: v.btn }))) : null,
+            v.roundMilk ? h(Fragment, null, 
+              h('svg', { width: "96", height: "96", viewBox: "0 0 96 96", 'aria-hidden': "true", style: { display: "block" } },
+                h('defs', {  },
+                  h('clippath', { id: "roundmilk" },
+                    h('circle', { cx: "48", cy: "48", r: "46" }))),
+                h('circle', { cx: "48", cy: "48", r: "46", fill: v.pill }),
+                h('g', { clipPath: "url(#roundmilk)" },
+                  h('path', { d: v.roundMilkPath, fill: v.milkInk })),
+                h('circle', { cx: "48", cy: "48", r: "46", fill: "none", stroke: v.ink, strokeWidth: "3.2" }))) : null,
+            v.roundPlus ? h(Fragment, null, 
+              h('svg', { width: "96", height: "96", viewBox: "0 0 96 96", 'aria-hidden': "true", style: { display: "block" } },
+                h('circle', { cx: "48", cy: "48", r: "48", fill: v.btn }),
+                h('path', { d: v.plusPath, fill: "none", stroke: v.on, strokeWidth: "3.2", strokeLinecap: "round", strokeLinejoin: "round" }))) : null,
+            v.roundDot ? h(Fragment, null, 
+              h('svg', { width: "96", height: "96", viewBox: "0 0 96 96", 'aria-hidden': "true", style: { display: "block", overflow: "visible" } },
+                h('circle', { cx: "48", cy: "48", r: v.rippleR, fill: "none", stroke: v.ink, strokeWidth: "3.2", opacity: v.rippleOp }),
+                h('circle', { cx: "48", cy: "48", r: "48", fill: v.btn }))) : null)) : null,
+        v.logPress ? h(Fragment, null, 
+          h('button', { onClick: v.logNow, onPointerDown: v.press, onPointerUp: v.letGo, onPointerLeave: v.letGo, onPointerCancel: v.letGo, 'aria-label': `Log a bottle, ${v.lineMl}`, style: { position: "absolute", left: "135px", bottom: "62px", width: "120px", height: "120px", padding: "0", border: "0", borderRadius: "60px", background: "none", touchAction: "manipulation", WebkitTapHighlightColor: "transparent", cursor: "pointer" } },
+            h('span', { style: { position: "absolute", left: `${v.baseX}px`, top: `${v.baseX}px`, width: `${v.baseW}px`, height: `${v.baseH}px`, borderRadius: "60px", background: v.baseBg } }),
+            h('span', { style: { position: "absolute", left: `${v.faceX}px`, top: `${v.faceX}px`, width: `${v.faceW}px`, height: `${v.faceW}px`, borderRadius: "60px", background: v.faceBg, boxShadow: v.faceShadow, transform: v.faceMove, transition: v.faceEase, display: "flex", alignItems: "center", justifyContent: "center" } },
+              h('svg', { width: "96", height: "96", viewBox: "0 0 96 96", 'aria-hidden': "true", style: { flex: "none", display: "block" } },
+                h('path', { d: v.plusPath, fill: "none", stroke: v.on, strokeWidth: "3.6", strokeLinecap: "round", strokeLinejoin: "round" }))))) : null,
+        v.logCheck ? h(Fragment, null, 
+          h('button', { onClick: v.logNow, 'aria-label': "Log a bottle", style: { position: "absolute", left: "147px", bottom: "74px", width: "96px", height: "96px", padding: "0", border: "0", borderRadius: "48px", backgroundColor: v.btn, backgroundImage: v.rise, backgroundSize: "390px 844px", backgroundPosition: "-147px -674px", display: "flex", alignItems: "center", justifyContent: "center", transform: `scale(${v.beat})`, cursor: "pointer" } },
+            h('svg', { width: "36", height: "36", viewBox: "0 0 36 36", fill: "none", stroke: v.on, strokeWidth: "3.2", strokeLinecap: "round", strokeLinejoin: "round", 'aria-hidden': "true" },
+              h('path', { d: "M8 19 L15 26 L28 11" })))) : null,
+        v.welcome ? h(Fragment, null, 
+          h('div', { style: { animation: v.arrive3 } },
+            h('button', { onClick: v.begin, style: { position: "absolute", left: "28px", bottom: "84px", width: "334px", height: "76px", padding: "0", border: "0", borderRadius: "38px", background: v.btn, color: v.on, font: "inherit", fontSize: "24px", fontWeight: "500", cursor: "pointer" } },
+              "Start logging"))) : null,
+        v.ready ? h(Fragment, null, 
+          h('div', { style: { position: "absolute", left: "28px", top: "67px", width: "280px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "22px", lineHeight: "29px", fontWeight: "600" } },
+            v.baby),
+          h('button', { onClick: v.openSettings, 'aria-label': "Settings", style: { position: "absolute", right: "16px", top: "55px", width: "52px", height: "52px", padding: "0", border: "0", background: "none", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" } },
+            h('svg', { width: "28", height: "8", viewBox: "0 0 28 8", fill: v.ink, 'aria-hidden': "true" },
+              h('circle', { cx: "4", cy: "4", r: "3" }),
+              h('circle', { cx: "14", cy: "4", r: "3" }),
+              h('circle', { cx: "24", cy: "4", r: "3" })))) : null) : null,
+      v.settings ? h('div', { key: 'settings', className: 'up' }, 
+        h('h2', { style: { position: "absolute", left: "28px", top: "64px", margin: "0", fontSize: "44px", lineHeight: "1", fontWeight: "500", letterSpacing: "-0.04em" } },
+          "Settings"),
+        h('div', { style: { position: "absolute", left: "28px", top: "116px", width: "334px", display: "flex", flexDirection: "column" } },
+          h('div', { style: { display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: "52px", fontSize: "21px" } },
+            h('label', { htmlFor: "bname", style: { fontWeight: "500" } },
+              "Baby’s name"),
+            h('input', { id: "bname", type: "text", value: v.draftName, onChange: v.typeName, onKeyDown: v.enterSave, enterkeyhint: "done", autoComplete: "off", maxLength: "20", style: { width: "172px", height: "48px", padding: "0 18px", userSelect: "text", WebkitUserSelect: "text", boxSizing: "border-box", border: "0", borderRadius: "24px", background: v.pill, color: v.ink, font: "inherit", fontSize: "20px", fontWeight: "500", textAlign: "right" } })),
+          h('div', { style: { height: "1px", margin: "6px 0", background: v.line } }),
+          h('div', { style: { display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: "52px", fontSize: "21px" } },
+            h('span', { style: { fontWeight: "500" } },
+              "Shared with"),
+            h('button', { onClick: v.shareTap, 'aria-live': "polite", style: { minWidth: "132px", transition: "background 0.2s, color 0.2s", flex: "none", whiteSpace: "nowrap", height: "48px", padding: "0 18px", border: "0", borderRadius: "24px", background: v.shareBg, color: v.shareFg, font: "inherit", fontSize: "20px", fontWeight: "500", cursor: "pointer" } },
+              v.shareButton)),
+          h('div', { style: { height: "1px", margin: "6px 0", background: v.line } }),
+          h('div', { style: { display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: "52px", fontSize: "21px" } },
+            h('span', { style: { fontWeight: "500" } },
+              "Night mode"),
+            h('button', { onClick: v.flip, role: "switch", 'aria-checked': v.nightOn, 'aria-label': "Night mode", style: { position: "relative", width: "68px", height: "44px", padding: "0", border: "0", borderRadius: "22px", background: v.track, cursor: "pointer" } },
+              h('span', { style: { position: "absolute", left: `${v.knob}px`, top: "4px", width: "36px", height: "36px", borderRadius: "18px", background: v.knobBg } }))),
+          h('div', { style: { opacity: v.lockOp } },
+            h('div', { style: { display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: "52px", fontSize: "21px" } },
+              h('span', {  },
+                "From"),
+              h('div', { style: { position: "relative", flex: "none", width: "120px", height: "48px" } },
+                h('button', { onPointerDown: v.fromRoll.down, onPointerMove: v.fromRoll.move, onPointerUp: v.fromRoll.up, onKeyDown: v.fromRoll.key, disabled: v.fromRoll.off, 'aria-label': `Night mode from, ${v.fromRoll.text}. Roll to change`, style: { position: "absolute", zIndex: v.fromRoll.z, left: "0", top: `${v.fromRoll.top}px`, width: "120px", height: `${v.fromRoll.h}px`, padding: "0", border: "0", borderRadius: "24px", background: v.fromRoll.bg, color: v.ink, font: "inherit", fontSize: "20px", fontWeight: "500", overflow: "hidden", touchAction: "none", cursor: "grab" } },
+                  v.fromRoll.turns.map((u, i) => h(Fragment, { key: i }, h('span', { style: { position: "absolute", left: "0", top: `${u.y}px`, width: "120px", lineHeight: "48px", textAlign: "center", whiteSpace: "nowrap", opacity: u.op } },
+                      u.t)))))),
+            h('div', { style: { display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: "52px", fontSize: "21px" } },
+              h('span', {  },
+                "To"),
+              h('div', { style: { position: "relative", flex: "none", width: "120px", height: "48px" } },
+                h('button', { onPointerDown: v.toRoll.down, onPointerMove: v.toRoll.move, onPointerUp: v.toRoll.up, onKeyDown: v.toRoll.key, disabled: v.toRoll.off, 'aria-label': `Night mode to, ${v.toRoll.text}. Roll to change`, style: { position: "absolute", zIndex: v.toRoll.z, left: "0", top: `${v.toRoll.top}px`, width: "120px", height: `${v.toRoll.h}px`, padding: "0", border: "0", borderRadius: "24px", background: v.toRoll.bg, color: v.ink, font: "inherit", fontSize: "20px", fontWeight: "500", overflow: "hidden", touchAction: "none", cursor: "grab" } },
+                  v.toRoll.turns.map((u, i) => h(Fragment, { key: i }, h('span', { style: { position: "absolute", left: "0", top: `${u.y}px`, width: "120px", lineHeight: "48px", textAlign: "center", whiteSpace: "nowrap", opacity: u.op } },
+                      u.t))))))),
+          h('div', { style: { height: "1px", margin: "6px 0", background: v.line } }),
+          h('div', { style: { display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: "52px", fontSize: "21px" } },
+            h('span', { style: { fontWeight: "500", whiteSpace: "nowrap" } },
+              "Time between bottles"),
+            h('div', { style: { position: "relative", flex: "none", width: "120px", height: "48px" } },
+              h('button', { onPointerDown: v.hoursRoll.down, onPointerMove: v.hoursRoll.move, onPointerUp: v.hoursRoll.up, onKeyDown: v.hoursRoll.key, disabled: v.hoursRoll.off, 'aria-label': `Time between bottles, ${v.hoursRoll.text}. Roll to change`, style: { position: "absolute", zIndex: v.hoursRoll.z, left: "0", top: `${v.hoursRoll.top}px`, width: "120px", height: `${v.hoursRoll.h}px`, padding: "0", border: "0", borderRadius: "24px", background: v.hoursRoll.bg, color: v.ink, font: "inherit", fontSize: "20px", fontWeight: "500", overflow: "hidden", touchAction: "none", cursor: "grab" } },
+                v.hoursRoll.turns.map((u, i) => h(Fragment, { key: i }, h('span', { style: { position: "absolute", left: "0", top: `${u.y}px`, width: "120px", lineHeight: "48px", textAlign: "center", whiteSpace: "nowrap", opacity: u.op } },
+                    u.t)))))),
+          h('div', { style: { height: "1px", margin: "6px 0", background: v.line } }),
+          h('div', { style: { display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: "52px", fontSize: "21px" } },
+            h('span', { style: { fontWeight: "500" } },
+              "Measured in"),
+            h('div', { role: "group", 'aria-label': "Measured in", style: { display: "flex", padding: "4px", borderRadius: "26px", background: v.pill } },
+              v.units.map((u, i) => h(Fragment, { key: i }, h('button', { onClick: u.choose, 'aria-label': u.label, 'aria-pressed': u.on, style: { width: "60px", height: "44px", padding: "0", border: "0", borderRadius: "22px", background: u.bg, color: u.fg, font: "inherit", fontSize: "20px", fontWeight: "500", cursor: "pointer" } },
+                  u.u))))),
+          h('div', { style: { height: "1px", margin: "6px 0", background: v.line } }),
+          h('div', { style: { display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: "52px", fontSize: "21px" } },
+            h('span', { style: { fontWeight: "500" } },
+              "Also track"),
+            h('button', { onClick: v.flipOther, role: "switch", 'aria-checked': v.otherOn, 'aria-label': "Also track", style: { position: "relative", flex: "none", width: "68px", height: "44px", padding: "0", border: "0", borderRadius: "22px", background: v.otherTrack, cursor: "pointer" } },
+              h('span', { style: { position: "absolute", left: `${v.otherKnob}px`, top: "4px", width: "36px", height: "36px", borderRadius: "18px", background: v.otherKnobBg } }))),
+          h('div', { style: { display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: "52px", fontSize: "21px", opacity: v.otherOp } },
+            h('label', { htmlFor: "thing" },
+              "Called"),
+            h('input', { id: "thing", type: "text", value: v.draftThing, onChange: v.typeThing, disabled: v.otherOff, onKeyDown: v.enterSave, placeholder: "e.g. medicine", enterkeyhint: "done", autoComplete: "off", autocapitalize: "off", maxLength: "12", style: { width: "172px", height: "48px", padding: "0 18px", userSelect: "text", WebkitUserSelect: "text", boxSizing: "border-box", border: "0", borderRadius: "24px", background: v.pill, color: v.ink, font: "inherit", fontSize: "20px", fontWeight: "500", textAlign: "right" } }))),
+        h('button', { onClick: v.openApp, 'aria-label': "Close settings", style: { position: "absolute", right: "16px", top: "60px", width: "52px", height: "52px", padding: "0", border: "0", background: "none", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" } },
+          h('svg', { width: "24", height: "24", viewBox: "0 0 28 28", fill: "none", stroke: v.ink, strokeWidth: "3.2", strokeLinecap: "round", 'aria-hidden': "true" },
+            h('path', { d: "M5 5 L23 23 M23 5 L5 23" }))),
+        v.changed ? h(Fragment, null, 
+          h('button', { onClick: v.saveSettings, style: { position: "absolute", left: "28px", bottom: "40px", width: "334px", height: "76px", padding: "0", border: "0", borderRadius: "38px", background: v.btn, color: v.on, font: "inherit", fontSize: "24px", fontWeight: "500", cursor: "pointer" } },
+            "Save")) : null) : null,
+      v.history ? h('div', { key: 'history', className: 'up' }, 
+        h('h2', { style: { position: "absolute", left: "28px", top: "64px", margin: "0", fontSize: "44px", lineHeight: "1", fontWeight: "500", letterSpacing: "-0.04em" } },
+          "History"),
+        h('button', { onClick: v.openApp, 'aria-label': "Close history", style: { position: "absolute", right: "16px", top: "60px", width: "52px", height: "52px", padding: "0", border: "0", background: "none", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" } },
+          h('svg', { width: "24", height: "24", viewBox: "0 0 28 28", fill: "none", stroke: v.ink, strokeWidth: "3.2", strokeLinecap: "round", 'aria-hidden': "true" },
+            h('path', { d: "M5 5 L23 23 M23 5 L5 23" }))),
+        h('div', { style: { position: "absolute", left: "0", top: "128px", width: "390px", height: v.tall - 128, paddingBottom: "40px", boxSizing: "border-box", overflowX: "hidden", overflowY: "auto", scrollbarWidth: "none" } },
+          v.items.map((t, i) => h(Fragment, { key: i }, h('div', { style: { position: "relative", width: "334px", height: "62px", margin: "0 28px", overflow: "hidden", borderBottom: `1px solid ${v.line}`, boxSizing: "border-box" } },
+              h('button', { onClick: t.edit, onPointerDown: t.down, onPointerMove: t.move, onPointerUp: t.up, style: { display: "flex", justifyContent: "space-between", alignItems: "center", width: "334px", height: "61px", padding: "0", border: "0", background: "none", font: "inherit", color: v.ink, cursor: "pointer", touchAction: "pan-y", userSelect: "none", transform: `translateX(${t.dx}px)` } },
+                h('span', { style: { display: "flex", alignItems: "baseline", gap: "12px" } },
+                  h('span', { style: { fontSize: "25px", fontWeight: "500", letterSpacing: "-0.02em" } },
+                    t.t),
+                  h('span', { style: { fontSize: "18px" } },
+                    t.tag)),
+                h('span', { style: { fontSize: "18px" } },
+                  t.d)),
+              t.w ? h(Fragment, null, 
+                h('button', { onClick: t.drop, style: { position: "absolute", right: "0", top: "6px", width: `${t.w}px`, height: "49px", padding: "0", border: "0", borderRadius: "16px", overflow: "hidden", background: v.del, color: v.delOn, font: "inherit", fontSize: "18px", fontWeight: "500", whiteSpace: "nowrap", cursor: "pointer" } },
+                  "Delete")) : null))))) : null,
+      v.widget ? h(Fragment, null, 
+        h('div', { style: { position: "absolute", inset: "0", background: v.wall } }),
+        h('div', { style: { position: "absolute", left: "110px", top: "250px" } },
+          h('div', { style: { position: "relative", width: "170px", height: "170px", borderRadius: "38px", background: v.groundSmall, color: v.ink, overflow: "hidden" } },
+            h('button', { onClick: v.openPick, 'aria-label': "Choose the time", style: { position: "absolute", inset: "0", width: "170px", height: "170px", padding: "0", border: "0", background: "none", font: "inherit", color: "inherit", cursor: "pointer" } },
+              h('span', { style: { position: "absolute", left: "17px", top: "17px", fontSize: "15px", lineHeight: "18px", fontWeight: "500" } },
+                v.lastAt),
+              h('span', { style: { position: "absolute", left: "16px", top: "37px", fontSize: "28px", lineHeight: "32px", fontWeight: "500", letterSpacing: "-0.04em", whiteSpace: "nowrap" } },
+                v.wide)),
+            h('button', { onClick: v.logNow, 'aria-label': "Log a bottle now", style: { position: "absolute", left: "12px", bottom: "12px", width: "146px", height: "72px", padding: "0", border: "0", borderRadius: "27px", background: v.btn, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" } },
+              h('svg', { width: "38", height: "38", viewBox: "0 0 38 38", fill: "none", stroke: v.on, strokeWidth: "2.6", strokeLinejoin: "round", strokeLinecap: "round", 'aria-hidden': "true" },
+                h('path', { d: "M14.5 10 Q15 6.5 17 6 Q17 2.5 19 2.5 Q21 2.5 21 6 Q23 6.5 23.5 10 Z" }),
+                h('path', { d: "M12 10 H26 V14 H12 Z" }),
+                h('path', { d: "M12.5 14 Q10.5 16 10.5 19 V32 Q10.5 35.5 14 35.5 H24 Q27.5 35.5 27.5 32 V19 Q27.5 16 25.5 14" }),
+                h('path', { d: "M10.5 24 H27.5" }))))),
+        h('p', { style: { position: "absolute", left: "45px", width: "300px", top: "446px", margin: "0", textAlign: "center", fontSize: "18px", lineHeight: "1.4", color: v.wallText } },
+          "Tap the time to choose when. Tap the button to log now.")) : null,
+      v.picking ? h('div', { key: 'picking', className: 'fade' }, 
+        h('button', { onPointerDown: v.down, onPointerMove: v.move, onPointerUp: v.up, onWheel: v.wheel, onKeyDown: v.key, 'aria-label': "Slide to change the time", style: { position: "absolute", left: "0", top: "0", width: "390px", height: "660px", padding: "0", border: "0", background: "none", font: "inherit", color: "inherit", touchAction: "none", cursor: "grab" } },
+          v.rows.map((w, i) => h(Fragment, { key: i }, h('span', { style: { position: "absolute", left: "0", width: "334px", top: `${w.top}px`, textAlign: "center", whiteSpace: "nowrap", fontSize: `${w.size}px`, lineHeight: "1", fontWeight: "500", letterSpacing: "-0.04em", opacity: w.op } },
+              w.t))),
+          h('span', { style: { position: "absolute", left: "312px", top: "362px", fontSize: "32px", lineHeight: "1", fontWeight: "500" } },
+            v.half)),
+        h('button', { onClick: v.close, 'aria-label': "Close without saving", style: { position: "absolute", right: "18px", top: "52px", width: "52px", height: "52px", padding: "0", border: "0", background: "none", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" } },
+          h('svg', { width: "28", height: "28", viewBox: "0 0 28 28", fill: "none", stroke: v.ink, strokeWidth: "3.2", strokeLinecap: "round", 'aria-hidden': "true" },
+            h('path', { d: "M5 5 L23 23 M23 5 L5 23" }))),
+        v.checks ? h(Fragment, null, 
+          h('button', { onClick: v.done, 'aria-label': "Save this time", style: { position: "absolute", left: "147px", bottom: "74px", width: "96px", height: "96px", padding: "0", border: "0", borderRadius: "48px", backgroundColor: v.btn, backgroundImage: v.rise, backgroundSize: "390px 844px", backgroundPosition: "-147px -674px", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" } },
+            h('svg', { width: "36", height: "36", viewBox: "0 0 36 36", fill: "none", stroke: v.on, strokeWidth: "3.2", strokeLinecap: "round", strokeLinejoin: "round", 'aria-hidden': "true" },
+              h('path', { d: "M8 19 L15 26 L28 11" })))) : null,
+        v.noChecks ? h(Fragment, null, 
+          h('button', { onClick: v.done, style: { position: "absolute", left: "28px", bottom: "84px", width: "334px", height: "76px", padding: "0", border: "0", borderRadius: "38px", background: v.pill, color: v.ink, font: "inherit", fontSize: "24px", fontWeight: "500", cursor: "pointer" } },
+            "Done")) : null) : null,
+      v.choosingMl ? h('div', { key: 'choosingMl', className: 'fade' }, 
+        h('button', { onPointerDown: v.mDown, onPointerMove: v.mMove, onPointerUp: v.mUp, onWheel: v.mWheel, onKeyDown: v.mKey, 'aria-label': "Slide to change the amount", style: { position: "absolute", left: "0", top: "0", width: "390px", height: "660px", padding: "0", border: "0", background: "none", font: "inherit", color: "inherit", touchAction: "none", cursor: "grab" } },
+          v.mls.map((w, i) => h(Fragment, { key: i }, h('span', { style: { position: "absolute", left: "0", width: "334px", top: `${w.top}px`, textAlign: "center", whiteSpace: "nowrap", fontSize: `${w.size}px`, lineHeight: "1", fontWeight: "500", letterSpacing: "-0.04em", opacity: w.op } },
+              w.t))),
+          h('span', { style: { position: "absolute", left: "312px", top: "362px", fontSize: "32px", lineHeight: "1", fontWeight: "500" } },
+            v.unit)),
+        h('button', { onClick: v.closeMl, 'aria-label': "Close without saving", style: { position: "absolute", right: "18px", top: "52px", width: "52px", height: "52px", padding: "0", border: "0", background: "none", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" } },
+          h('svg', { width: "28", height: "28", viewBox: "0 0 28 28", fill: "none", stroke: v.ink, strokeWidth: "3.2", strokeLinecap: "round", 'aria-hidden': "true" },
+            h('path', { d: "M5 5 L23 23 M23 5 L5 23" }))),
+        v.checks ? h(Fragment, null, 
+          h('button', { onClick: v.saveMl, 'aria-label': "Use this amount", style: { position: "absolute", left: "147px", bottom: "74px", width: "96px", height: "96px", padding: "0", border: "0", borderRadius: "48px", backgroundColor: v.btn, backgroundImage: v.rise, backgroundSize: "390px 844px", backgroundPosition: "-147px -674px", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" } },
+            h('svg', { width: "36", height: "36", viewBox: "0 0 36 36", fill: "none", stroke: v.on, strokeWidth: "3.2", strokeLinecap: "round", strokeLinejoin: "round", 'aria-hidden': "true" },
+              h('path', { d: "M8 19 L15 26 L28 11" })))) : null,
+        v.noChecks ? h(Fragment, null, 
+          h('button', { onClick: v.saveMl, style: { position: "absolute", left: "28px", bottom: "84px", width: "334px", height: "76px", padding: "0", border: "0", borderRadius: "38px", background: v.pill, color: v.ink, font: "inherit", fontSize: "24px", fontWeight: "500", cursor: "pointer" } },
+            "Done")) : null) : null,
+      v.hint ? h(Fragment, null, 
+        h('div', { style: { position: "absolute", left: `${v.tapX}px`, top: `${v.tapY}px`, width: "64px", height: "64px", pointerEvents: "none" } },
+          h('div', { style: { position: "absolute", inset: "0", borderRadius: "32px", background: "rgba(255,255,255,0.4)", border: `3px solid ${v.ink}`, boxSizing: "border-box" } }),
+          v.dragUp ? h(Fragment, null, 
+            h('svg', { width: "20", height: "60", viewBox: "0 0 20 60", fill: "none", stroke: v.ink, strokeWidth: "4", strokeLinecap: "round", strokeLinejoin: "round", 'aria-hidden': "true", style: { position: "absolute", left: "22px", top: "72px" } },
+              h('path', { d: "M10 4 V56 M2 46 L10 56 L18 46" }))) : null,
+          v.dragLeft ? h(Fragment, null, 
+            h('svg', { width: "60", height: "20", viewBox: "0 0 60 20", fill: "none", stroke: v.ink, strokeWidth: "4", strokeLinecap: "round", strokeLinejoin: "round", 'aria-hidden': "true", style: { position: "absolute", left: "-66px", top: "22px" } },
+              h('path', { d: "M56 10 H4 M14 2 L4 10 L14 18" }))) : null)) : null);
+
+class Phone extends Component {
+  render() {
+    const v = this.renderVals();
+    const sky = h('div', { 'aria-hidden': 'true', style: { position: 'absolute', left: 0, top: 0, width: 390, height: 844, background: v.widget ? v.wall : v.ground } });
+    const groundSmall = v.ground.replace(/([\d.]+)px/g, (_, n) => n * 0.44 + 'px');
+    return h(Fragment, null, sky, view({ ...v, groundSmall, tall: 844 }));
+  }
+}
+
+// ---- Every phone on the page runs the app, scaled to its own width
+const phones = [...document.querySelectorAll('.phone')].map((el) => {
+  const night = el.dataset.time === 'night', app = el.querySelector('.app');
+  const p = { el, app, root: ReactDOM.createRoot(app), round: 0, start: el.dataset.start, time: night ? 'night' : 'day', now0: night ? 192 : 880, now: night ? 192 : 880 };
+  p.draw = () => p.root.render(h(Phone, { key: p.round, ref: (made) => { p.made = made; }, start: p.start, time: p.time, now0: p.now0, now: p.now, tall: 844, pad: 0, gradient: 'sun', flat: '1' }));
+  new ResizeObserver(() => { app.style.transform = 'scale(' + el.clientWidth / 390 + ')'; }).observe(el);
+  p.draw();
+  return p;
+});
+setInterval(() => phones.forEach((p) => { if (!('loop' in p.el.dataset)) { p.now++; p.draw(); } }), 60000);
+
+// ---- One phone logs a bottle by itself, again and again, while it is on screen
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+phones.filter((p) => 'loop' in p.el.dataset).forEach(async (p) => {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const tap = p.el.querySelector('.tap');
+  let seen = false;
+  new IntersectionObserver((found) => { seen = found[0].isIntersecting; }, { threshold: 0.4 }).observe(p.el);
+  while (true) {
+    await wait(1400);
+    if (!seen || !p.made) continue;
+    tap.classList.add('on');
+    await wait(330);
+    p.made.setState({ pressed: true });
+    await wait(200);
+    p.made.setState({ pressed: false });
+    p.made.renderVals().logNow();
+    await wait(600);
+    tap.classList.remove('on');
+    // Stay on "0 min ago" long enough to read, then start over from 2 hours 14 minutes.
+    await wait(2600);
+    p.round++;
+    p.draw();
+  }
+});
+
+// ---- The page's sky: the app's rising sun, driven by how far you have scrolled toward the night
+const sky = document.getElementById('sky'), night = document.getElementById('night');
+let asked = false;
+const paint = () => {
+  asked = false;
+  const far = Math.max(1, night.offsetTop - innerHeight * 0.55), u = Math.max(0, Math.min(1, scrollY / far)), k = innerHeight / 844;
+  const r = (60 + 110 * u) * k;
+  sky.style.background = 'radial-gradient(circle at 50% ' + (128 - 70 * u) + '%, rgb(255,210,94) 0px, rgb(255,210,94) ' + r + 'px, rgb(250,229,203) ' + (r + (90 + 160 * u) * k) + 'px, rgb(185,214,246) ' + (r + (200 + 420 * u) * k) + 'px)';
+};
+const ask = () => { if (!asked) { asked = true; requestAnimationFrame(paint); } };
+addEventListener('scroll', ask, { passive: true }); addEventListener('resize', ask);
+paint();
+}
+</script>
+</body>
+</html>

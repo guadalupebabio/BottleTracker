@@ -1,0 +1,14 @@
+// The two lines you may need to change.
+
+// Must be unique in the world. Use your own name or domain. Lowercase letters, digits and dots only.
+BASE_ID = com.nicolas.babybu2026
+
+// Shared: both parents see one list, through iCloud. Needs the paid Apple Developer Program.
+// Solo:   this iPhone only. Works with a free Apple account.
+SHARING_MODE = Solo
+
+// Used by the app and the widget. No need to change anything below.
+APP_GROUP = group.$(BASE_ID)
+CLOUD_CONTAINER = iCloud.$(BASE_ID)
+MARKETING_VERSION = 1.0
+CURRENT_PROJECT_VERSION = 1
