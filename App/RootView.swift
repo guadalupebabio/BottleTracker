@@ -80,25 +80,53 @@ struct RootView: View {
         }
     }
 
-    /// Bottles, and beside it the second screen when "Also track" is on. Swipe sideways to change.
+    /// Bottles, and beside it the second screen when "Also track" is on. Swipe sideways and the words change places,
+    /// while the menu, the plus and the dots stay where they are.
     private var screens: some View {
         GeometryReader { space in
             let width = space.size.width
-            HStack(spacing: 0) {
-                ForEach(model.alsoOn ? Track.allCases : [Track.bottle], id: \.self) { track in
-                    let look = colors(for: track)
-                    MainView(model: model, track: track)
-                        .frame(width: width, height: space.size.height)
-                        .background {
-                            Backdrop(theme: look)
-                                .ignoresSafeArea()
+            // 0 on the bottle screen, 1 on the second, and in between while a finger is pulling.
+            let progress: Double = model.alsoOn ? min(1, max(0, Double(model.screen.rawValue) - Double(pull / width))) : 0
+            // What stays in place takes the colors of the screen that is nearer.
+            let near = colors(for: progress > 0.5 ? .other : .bottle)
+            ZStack {
+                SwipeBackdrop(bottle: colors(for: .bottle), other: colors(for: .other), progress: progress)
+                    .ignoresSafeArea()
+
+                VStack(spacing: 0) {
+                    ZStack(alignment: .topTrailing) {
+                        HStack(alignment: .top, spacing: 0) {
+                            ForEach(model.alsoOn ? Track.allCases : [Track.bottle], id: \.self) { track in
+                                let look = colors(for: track)
+                                ScreenWords(model: model, track: track)
+                                    .padding(.horizontal, 28)
+                                    .frame(width: width, alignment: .topLeading)
+                                    .foregroundStyle(look.ink)
+                                    .environment(\.theme, look)
+                                    // The words that leave fade a little on the way out.
+                                    .opacity(1 - 0.7 * abs(Double(track.rawValue) - progress))
+                                    .accessibilityHidden(track != model.screen)
+                            }
                         }
-                        .foregroundStyle(look.ink)
-                        .environment(\.theme, look)
-                        .accessibilityHidden(track != model.screen)
+                        .frame(width: width, alignment: .leading)
+                        .offset(x: -CGFloat(model.screen.rawValue) * width + pull)
+
+                        MenuButton(model: model)
+                            .padding(.trailing, 28)
+                            .foregroundStyle(near.ink)
+                    }
+
+                    Spacer(minLength: 16)
+
+                    ScreenControls(model: model, progress: progress)
+                        .padding(.horizontal, 28)
+                        .foregroundStyle(near.ink)
+                        .environment(\.theme, near)
                 }
+                .padding(.top, 16)
+                .padding(.bottom, 6)
             }
-            .offset(x: -CGFloat(model.screen.rawValue) * width + pull)
+            .contentShape(Rectangle())
             .simultaneousGesture(swipe(width: width))
         }
     }
@@ -125,6 +153,37 @@ struct RootView: View {
                     pull = 0
                 }
             }
+    }
+}
+
+/// The two screens' colors. During a swipe the second color comes in from the right behind a soft edge, not a hard line.
+struct SwipeBackdrop: View, Animatable {
+    let bottle: Theme
+    let other: Theme
+    /// 0 shows the bottle screen's color, 1 the second screen's.
+    var progress: Double
+
+    var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    var body: some View {
+        ZStack {
+            Backdrop(theme: bottle)
+            if progress > 0 {
+                // The soft edge is a good third of the screen wide. It starts off the right side and ends off the left.
+                let soft = 0.36
+                let edge = (1 - progress) * (1 + soft)
+                Backdrop(theme: other)
+                    .mask {
+                        LinearGradient(stops: [
+                            Gradient.Stop(color: .clear, location: CGFloat(min(1, max(0, edge - soft)))),
+                            Gradient.Stop(color: .black, location: CGFloat(min(1, max(0, edge))))
+                        ], startPoint: .leading, endPoint: .trailing)
+                    }
+            }
+        }
     }
 }
 
@@ -220,9 +279,8 @@ struct BigLines: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                Text(line)
+                Look.tight(line, by: -size * 0.045)
                     .font(Look.font(size))
-                    .tracking(-size * 0.045)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                     .frame(height: size * 0.96)

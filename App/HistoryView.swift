@@ -12,9 +12,8 @@ struct HistoryView: View {
 
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
-                    Text("History")
+                    Look.tight("History", by: -1.8)
                         .font(Look.font(44))
-                        .tracking(-1.8)
                         .accessibilityAddTraits(.isHeader)
                     Spacer()
                     CloseButton(label: "Close history") {
@@ -29,9 +28,8 @@ struct HistoryView: View {
                         withAnimation(.easeOut(duration: 0.2)) { model.picking = .fixing(entry) }
                     } label: {
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            Text(Clock.full(entry.time))
+                            Look.tight(Clock.full(entry.time), by: -0.5)
                                 .font(Look.font(25))
-                                .tracking(-0.5)
                             if let tag = entry.tag {
                                 Text(tag)
                                     .font(Look.font(18, .regular))

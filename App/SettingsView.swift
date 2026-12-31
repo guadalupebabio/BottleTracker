@@ -42,47 +42,47 @@ struct SettingsView: View {
 
             VStack(spacing: 0) {
                 HStack {
-                    Text("Settings")
+                    Look.tight("Settings", by: -1.8)
                         .font(Look.font(44))
-                        .tracking(-1.8)
                         .accessibilityAddTraits(.isHeader)
                     Spacer()
                     CloseButton(label: hasChanges ? "Close without saving" : "Close settings", action: close)
                 }
+                .padding(.horizontal, 28)
                 .padding(.top, 12)
-                .padding(.bottom, 4)
 
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
+                    // No lines: more room between the groups than inside them.
+                    VStack(alignment: .leading, spacing: 22) {
                         nameRow
                         if CloudSync.isOn {
-                            line
                             SharingRow()
                         }
-                        line
                         night
-                        line
+                            .zIndex(openRoll == "from" || openRoll == "to" ? 2 : 0)
                         SettingRow("Time between bottles") {
                             Roll(value: $draft.hoursBetweenBottles, choices: Preferences.hourChoices, wraps: false,
                                  label: "Time between bottles", id: "hours", open: $openRoll) { $0 == 1 ? "1 hour" : "\($0) hours" }
                         }
                         .zIndex(openRoll == "hours" ? 2 : 0)
-                        line
                         SettingRow("Measured in") { unit }
-                        line
                         second
                     }
+                    // The sides are inside the scrolling area, so nothing at the edge is cut.
+                    .padding(.horizontal, 28)
+                    .padding(.top, 18)
+                    .padding(.bottom, 12)
                 }
                 .scrollIndicators(.hidden)
                 .scrollBounceBehavior(.basedOnSize)
 
                 if canSave {
                     WideButton(title: "Save", action: save)
+                        .padding(.horizontal, 28)
                         .padding(.vertical, 12)
                         .transition(.opacity)
                 }
             }
-            .padding(.horizontal, 28)
             .animation(.easeOut(duration: 0.2), value: canSave)
         }
     }
@@ -97,87 +97,92 @@ struct SettingsView: View {
         withAnimation(.easeInOut(duration: 0.35)) { model.showsSettings = false }
     }
 
-    /// The same thin line between every group.
-    private var line: some View {
-        Rectangle()
-            .fill(theme.line)
-            .frame(height: 1)
-            .padding(.vertical, 6)
-    }
-
     private var nameRow: some View {
         SettingRow("Baby’s name") {
-            field("Baby’s name", text: $name, prompt: "Name", limit: 20)
-                .focused($typing, equals: .name)
-                .textInputAutocapitalization(.words)
+            field("Baby’s name", text: $name, prompt: "Name", limit: 20, focus: .name, capitals: .words)
         }
     }
 
-    /// A text field in a pill, with the text to the right. The keyboard's Done saves.
-    private func field(_ title: String, text: Binding<String>, prompt: String, limit: Int) -> some View {
-        TextField(title, text: text, prompt: Text(prompt).foregroundStyle(theme.ink.opacity(0.45)))
+    /// A text field in a pill, with the text to the right. The pill is as wide as the other values
+    /// and grows with a longer name. The keyboard's Done saves.
+    private func field(_ title: String, text: Binding<String>, prompt: String, limit: Int, focus: Field, capitals: TextInputAutocapitalization) -> some View {
+        // An unseen copy of the text gives the pill its width. Past 16 letters the text scrolls inside instead.
+        Text(text.wrappedValue.isEmpty ? prompt : String(text.wrappedValue.prefix(16)))
             .font(Look.font(20))
-            .multilineTextAlignment(.trailing)
-            .tint(theme.ink)
-            .submitLabel(.done)
-            .autocorrectionDisabled()
-            .onSubmit { if canSave { save() } }
+            .lineLimit(1)
+            .fixedSize()
+            .hidden()
+            .padding(.leading, 6)
+            .frame(minWidth: Look.valueWidth - 36, alignment: .trailing)
+            .overlay(alignment: .trailing) {
+                TextField(title, text: text, prompt: Text(prompt).foregroundStyle(theme.ink.opacity(0.45)))
+                    .font(Look.font(20))
+                    .multilineTextAlignment(.trailing)
+                    .tint(theme.ink)
+                    .submitLabel(.done)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(capitals)
+                    .focused($typing, equals: focus)
+                    .onSubmit { if canSave { save() } }
+            }
             .padding(.horizontal, 18)
-            .frame(width: 172, height: 48)
+            .frame(height: 48)
             .background(theme.pill, in: Capsule())
+            .contentShape(Capsule())
+            .onTapGesture { typing = focus }
             .onChange(of: text.wrappedValue) { _, new in
                 if new.count > limit { text.wrappedValue = String(new.prefix(limit)) }
             }
     }
 
-    @ViewBuilder
+    /// Night mode with its two times, kept close together as one group.
     private var night: some View {
-        Toggle(isOn: $draft.nightMode.animation(.easeOut(duration: 0.2))) {
-            Text("Night mode")
-                .font(Look.font(21))
-        }
-        .tint(theme.ink)
-        .frame(minHeight: 52)
+        VStack(spacing: 6) {
+            Toggle(isOn: $draft.nightMode.animation(.easeOut(duration: 0.2))) {
+                Text("Night mode")
+                    .font(Look.font(21))
+            }
+            .toggleStyle(Switch())
 
-        // From and To roll in place, like the hours, in steps of half an hour.
-        Group {
-            SettingRow("From", weight: .regular) {
-                Roll(value: $draft.nightStarts, choices: Self.halfHours, wraps: true,
-                     label: "Night mode from", id: "from", open: $openRoll) { Clock.full(minutesAfterMidnight: $0) }
+            // From and To roll in place, like the hours, in steps of half an hour.
+            Group {
+                SettingRow("From", weight: .regular) {
+                    Roll(value: $draft.nightStarts, choices: Self.halfHours, wraps: true,
+                         label: "Night mode from", id: "from", open: $openRoll) { Clock.full(minutesAfterMidnight: $0) }
+                }
+                .zIndex(openRoll == "from" ? 2 : 0)
+                SettingRow("To", weight: .regular) {
+                    Roll(value: $draft.nightEnds, choices: Self.halfHours, wraps: true,
+                         label: "Night mode to", id: "to", open: $openRoll) { Clock.full(minutesAfterMidnight: $0) }
+                }
+                .zIndex(openRoll == "to" ? 2 : 0)
             }
-            .zIndex(openRoll == "from" ? 2 : 0)
-            SettingRow("To", weight: .regular) {
-                Roll(value: $draft.nightEnds, choices: Self.halfHours, wraps: true,
-                     label: "Night mode to", id: "to", open: $openRoll) { Clock.full(minutesAfterMidnight: $0) }
-            }
-            .zIndex(openRoll == "to" ? 2 : 0)
+            .disabled(!draft.nightMode)
+            .opacity(draft.nightMode ? 1 : 0.35)
         }
-        .disabled(!draft.nightMode)
-        .opacity(draft.nightMode ? 1 : 0.35)
     }
 
     /// "Also track" adds a second screen. Its name is asked for as soon as it is switched on.
-    @ViewBuilder
     private var second: some View {
-        Toggle(isOn: $alsoOn.animation(.easeOut(duration: 0.2))) {
-            Text("Also track")
-                .font(Look.font(21))
-        }
-        .tint(theme.ink)
-        .frame(minHeight: 52)
-        .onChange(of: alsoOn) { _, isOn in
-            typing = isOn ? .also : nil
-        }
+        VStack(spacing: 6) {
+            Toggle(isOn: $alsoOn.animation(.easeOut(duration: 0.2))) {
+                Text("Also track")
+                    .font(Look.font(21))
+            }
+            .toggleStyle(Switch())
+            .onChange(of: alsoOn) { _, isOn in
+                typing = isOn ? .also : nil
+            }
 
-        SettingRow("Called", weight: .regular) {
-            field("Called", text: $alsoName, prompt: "e.g. medicine", limit: 12)
-                .focused($typing, equals: .also)
-                .textInputAutocapitalization(.never)
+            SettingRow("Called", weight: .regular) {
+                field("Called", text: $alsoName, prompt: "e.g. medicine", limit: 12, focus: .also, capitals: .never)
+            }
+            .disabled(!alsoOn)
+            .opacity(alsoOn ? 1 : 0.35)
         }
-        .disabled(!alsoOn)
-        .opacity(alsoOn ? 1 : 0.35)
     }
 
+    /// ml and oz, in a pill as wide as the other values.
     private var unit: some View {
         HStack(spacing: 0) {
             ForEach(Unit.allCases, id: \.self) { unit in
@@ -188,7 +193,7 @@ struct SettingsView: View {
                     Text(unit.rawValue)
                         .font(Look.font(20))
                         .foregroundStyle(isChosen ? theme.onButton : theme.ink)
-                        .frame(width: 60, height: 44)
+                        .frame(width: (Look.valueWidth - 8) / 2, height: 40)
                         .background(isChosen ? theme.ink : .clear, in: Capsule())
                         .contentShape(Capsule())
                 }
@@ -199,6 +204,42 @@ struct SettingsView: View {
         }
         .padding(4)
         .background(theme.pill, in: Capsule())
+    }
+}
+
+/// The app's own switch, in the colors of the screen. Tap anywhere on the row.
+struct Switch: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack {
+            configuration.label
+            Spacer(minLength: 8)
+            SwitchShape(isOn: configuration.isOn)
+        }
+        .frame(minHeight: 48)
+        .contentShape(Rectangle())
+        .onTapGesture { configuration.isOn.toggle() }
+        .sensoryFeedback(.selection, trigger: configuration.isOn)
+        .accessibilityRepresentation {
+            Toggle(isOn: configuration.$isOn) { configuration.label }
+        }
+    }
+}
+
+private struct SwitchShape: View {
+    let isOn: Bool
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Capsule()
+            .fill(isOn ? theme.ink : theme.pill)
+            .frame(width: 64, height: 40)
+            .overlay {
+                Circle()
+                    .fill(isOn ? theme.onButton : theme.ink)
+                    .frame(width: 32, height: 32)
+                    .offset(x: isOn ? 12 : -12)
+            }
+            .animation(.easeOut(duration: 0.18), value: isOn)
     }
 }
 
@@ -223,7 +264,7 @@ struct SettingRow<Control: View>: View {
             Spacer(minLength: 8)
             control
         }
-        .frame(minHeight: 52)
+        .frame(minHeight: 48)
     }
 }
 
@@ -268,13 +309,13 @@ struct Roll: View {
                 }
             }
         }
-        .frame(width: 120, height: isOpen ? 132 : 48)
+        .frame(width: Look.valueWidth, height: isOpen ? 132 : 48)
         .background(isOpen ? openColor : theme.pill, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .contentShape(Rectangle())
         .highPriorityGesture(roll)
         // It opens over the rows around it, without pushing them.
-        .frame(width: 120, height: 48)
+        .frame(width: Look.valueWidth, height: 48)
         .animation(.easeOut(duration: 0.18), value: isOpen)
         .sensoryFeedback(.selection, trigger: value)
         .accessibilityElement(children: .ignore)

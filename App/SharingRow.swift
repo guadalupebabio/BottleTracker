@@ -19,7 +19,7 @@ struct SharingRow: View {
                     .fixedSize()
                     .foregroundStyle(copied ? theme.ink : theme.onButton)
                     .padding(.horizontal, 18)
-                    .frame(minWidth: 132)
+                    .frame(minWidth: Look.valueWidth)
                     .frame(height: 48)
                     .background(copied ? theme.pill : theme.ink, in: Capsule())
                     .opacity(isBusy ? 0.5 : 1)

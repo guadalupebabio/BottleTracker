@@ -1,65 +1,24 @@
 import SwiftUI
 
-/// One of the two screens. Both look the same: the bottle screen also has the amount.
-struct MainView: View {
+/// The words of one screen: whose it is, when the last one was, and how long ago.
+/// With two screens, these are what slides when you swipe.
+struct ScreenWords: View {
     let model: AppModel
     let track: Track
-    @Environment(\.theme) private var theme
 
     private var showing: AppModel.Showing { model.showing(track) }
     private var word: String { model.word(track) }
-    private var nextTime: Date { model.nextTime(track) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            ZStack(alignment: .topTrailing) {
-                Group {
-                    if showing.last == nil {
-                        // One word per line. The top of the letters lines up with the menu.
-                        BigLines(lines: ["Log", "your", "first", word])
-                    } else {
-                        last
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-
-                menu
+        Group {
+            if showing.last == nil {
+                // One word per line. The top of the letters lines up with the menu.
+                BigLines(lines: ["Log", "your", "first", word])
+            } else {
+                last
             }
-
-            Spacer(minLength: 16)
-
-            next
-                .padding(.bottom, 20)
-
-            RoundButton(symbol: showing.justLogged ? "checkmark" : "plus", label: logLabel) {
-                model.logNow(track)
-            }
-
-            dots
         }
-        .padding(.horizontal, 28)
-        .padding(.top, 16)
-        .padding(.bottom, 6)
-    }
-
-    private var logLabel: String {
-        track == .bottle
-            ? "Log a bottle, \(model.settings.unit.text(model.amount)) at \(Clock.full(nextTime))"
-            : "Log \(word) at \(Clock.full(nextTime))"
-    }
-
-    private var menu: some View {
-        Button {
-            withAnimation(.easeOut(duration: 0.4)) { model.showsSettings = true }
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 24, weight: .semibold))
-                .frame(width: 60, height: 44, alignment: .trailing)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(Press())
-        .accessibilityLabel("Settings")
-        .offset(y: -8)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     /// "Baby Nikos’s / last bottle was at 2:40 PM / 2 hours 14 min ago". Opens the history.
@@ -88,17 +47,82 @@ struct MainView: View {
         .buttonStyle(.plain)
         .accessibilityHint("Shows the history")
     }
+}
+
+/// The three dots that open settings. It stays in place when the screens change.
+struct MenuButton: View {
+    let model: AppModel
+
+    var body: some View {
+        Button {
+            withAnimation(.easeOut(duration: 0.4)) { model.showsSettings = true }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 24, weight: .semibold))
+                .frame(width: 60, height: 44, alignment: .trailing)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(Press())
+        .accessibilityLabel("Settings")
+        .offset(y: -8)
+    }
+}
+
+/// The amount, the time, the plus and the dots. They stay in place when the screens change:
+/// on the way to the second screen the amount fades out and the time slides to the middle.
+struct ScreenControls: View {
+    let model: AppModel
+    /// 0 on the bottle screen, 1 on the second, and in between during a swipe.
+    let progress: Double
+
+    @Environment(\.theme) private var theme
+    /// The width of "120 ml at", so the time knows how far to slide.
+    @State private var amountWidth: CGFloat = 0
+
+    private var track: Track { model.screen }
+    private var nextTime: Date { model.nextTime(track) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            next
+                .padding(.bottom, 20)
+
+            RoundButton(symbol: model.showing(track).justLogged ? "checkmark" : "plus", label: logLabel) {
+                model.logNow(track)
+            }
+
+            dots
+        }
+    }
+
+    private var logLabel: String {
+        track == .bottle
+            ? "Log a bottle, \(model.settings.unit.text(model.amount)) at \(Clock.full(nextTime))"
+            : "Log \(model.word(track)) at \(Clock.full(nextTime))"
+    }
 
     /// "120 ml at 2:40 PM" for a bottle, and only the time on the second screen. Tap one to change it.
     private var next: some View {
         HStack(spacing: 10) {
-            if track == .bottle {
+            HStack(spacing: 10) {
                 pill(model.settings.unit.text(model.amount), hint: "Change the amount") { model.picking = .amount }
                 Text("at")
                     .font(Look.font(22, .regular))
             }
+            .onGeometryChange(for: CGFloat.self) { space in
+                space.size.width
+            } action: { width in
+                amountWidth = width
+            }
+            .scaleEffect(CGFloat(1 - 0.2 * progress), anchor: .trailing)
+            .opacity(1 - progress)
+            .allowsHitTesting(progress < 0.5)
+            .accessibilityHidden(progress >= 0.5)
+
             pill(Clock.full(nextTime), hint: "Change the time") { model.picking = .time(track) }
         }
+        // The time ends up in the middle once the amount is gone.
+        .offset(x: -(amountWidth + 10) / 2 * CGFloat(progress))
     }
 
     private func pill(_ text: String, hint: String, action: @escaping () -> Void) -> some View {
@@ -126,11 +150,12 @@ struct MainView: View {
                 }
             } label: {
                 HStack(spacing: 10) {
-                    ForEach(Track.allCases, id: \.self) { page in
-                        Circle()
-                            .frame(width: 8, height: 8)
-                            .opacity(page == track ? 1 : 0.28)
-                    }
+                    Circle()
+                        .frame(width: 8, height: 8)
+                        .opacity(1 - 0.72 * progress)
+                    Circle()
+                        .frame(width: 8, height: 8)
+                        .opacity(0.28 + 0.72 * progress)
                 }
                 .frame(width: 80, height: 30)
                 .contentShape(Rectangle())

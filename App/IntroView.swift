@@ -23,9 +23,8 @@ struct IntroView: View {
                 ForEach(0..<Self.lines.count, id: \.self) { line in
                     HStack(alignment: .firstTextBaseline, spacing: size * 0.22) {
                         ForEach(0..<Self.lines[line].count, id: \.self) { place in
-                            Text(Self.lines[line][place])
+                            Look.tight(Self.lines[line][place], by: -size * 0.015)
                                 .font(Look.serif(size))
-                                .tracking(-size * 0.015)
                                 .fixedSize()
                                 .opacity(shown > Self.wordsBefore[line] + place ? 1 : 0)
                         }

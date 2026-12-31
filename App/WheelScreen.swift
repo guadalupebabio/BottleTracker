@@ -113,9 +113,8 @@ private struct Wheel: View, Animatable {
         ZStack {
             ForEach(visible, id: \.self) { step in
                 let row = Self.row(at: Double(step) - position)
-                Text(number(step))
+                Look.tight(number(step), by: -4.5)
                     .font(Look.font(112))
-                    .tracking(-4.5)
                     .fixedSize()
                     .scaleEffect(row.size / 112)
                     .offset(x: -28, y: row.y)

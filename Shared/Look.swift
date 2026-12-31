@@ -5,6 +5,18 @@ enum Look {
         .custom(weight.rawValue, fixedSize: size)
     }
 
+    /// Letters set closer together. The last letter keeps its own width:
+    /// with the spacing taken off it too, its right edge would be cut.
+    static func tight(_ string: String, by amount: CGFloat) -> Text {
+        guard string.count > 1 else { return Text(verbatim: string) }
+        let start = Text(verbatim: String(string.dropLast())).tracking(amount)
+        let end = Text(verbatim: String(string.suffix(1)))
+        return Text("\(start)\(end)")
+    }
+
+    /// The width of every value in settings: the hours, ml and oz, the names.
+    static let valueWidth: CGFloat = 120
+
     /// The intro's typeface.
     static func serif(_ size: CGFloat) -> Font {
         .custom("InstrumentSerif-Regular", fixedSize: size)
