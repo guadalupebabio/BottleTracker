@@ -25,7 +25,7 @@ struct ScreenWords: View {
     /// Without a name it says "Baby’s".
     private var last: some View {
         Button {
-            withAnimation(.easeOut(duration: 0.4)) { model.showsHistory = true }
+            withAnimation(Motion.sheetIn) { model.showsHistory = true }
         } label: {
             VStack(alignment: .leading, spacing: 0) {
                 Text(model.babyName.isEmpty ? "Baby’s" : "Baby \(model.babyName)’s")
@@ -55,7 +55,7 @@ struct MenuButton: View {
 
     var body: some View {
         Button {
-            withAnimation(.easeOut(duration: 0.4)) { model.showsSettings = true }
+            withAnimation(Motion.sheetIn) { model.showsSettings = true }
         } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 24, weight: .semibold))
@@ -127,7 +127,7 @@ struct ScreenControls: View {
 
     private func pill(_ text: String, hint: String, action: @escaping () -> Void) -> some View {
         Button {
-            withAnimation(.easeOut(duration: 0.2)) { action() }
+            withAnimation(Motion.quick) { action() }
         } label: {
             Text(text)
                 .font(Look.font(24))
@@ -145,7 +145,7 @@ struct ScreenControls: View {
     private var dots: some View {
         if model.alsoOn {
             Button {
-                withAnimation(.spring(duration: 0.34, bounce: 0)) {
+                withAnimation(Motion.settle) {
                     model.screen = track == .bottle ? .other : .bottle
                 }
             } label: {
@@ -157,14 +157,15 @@ struct ScreenControls: View {
                         .frame(width: 8, height: 8)
                         .opacity(0.28 + 0.72 * progress)
                 }
-                .frame(width: 80, height: 30)
+                // Tall enough for a thumb.
+                .frame(width: 80, height: 44)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(track == .bottle ? "Show \(model.also)" : "Show bottles")
         } else {
             Color.clear
-                .frame(height: 30)
+                .frame(height: 44)
         }
     }
 }

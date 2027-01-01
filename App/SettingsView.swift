@@ -83,7 +83,7 @@ struct SettingsView: View {
                         .transition(.opacity)
                 }
             }
-            .animation(.easeOut(duration: 0.2), value: canSave)
+            .animation(Motion.quick, value: canSave)
         }
     }
 
@@ -94,7 +94,7 @@ struct SettingsView: View {
     }
 
     private func close() {
-        withAnimation(.easeInOut(duration: 0.35)) { model.showsSettings = false }
+        withAnimation(Motion.sheetOut) { model.showsSettings = false }
     }
 
     private var nameRow: some View {
@@ -138,7 +138,7 @@ struct SettingsView: View {
     /// Night mode with its two times, kept close together as one group.
     private var night: some View {
         VStack(spacing: 6) {
-            Toggle(isOn: $draft.nightMode.animation(.easeOut(duration: 0.2))) {
+            Toggle(isOn: $draft.nightMode.animation(Motion.quick)) {
                 Text("Night mode")
                     .font(Look.font(21))
             }
@@ -165,7 +165,7 @@ struct SettingsView: View {
     /// "Also track" adds a second screen. Its name is asked for as soon as it is switched on.
     private var second: some View {
         VStack(spacing: 6) {
-            Toggle(isOn: $alsoOn.animation(.easeOut(duration: 0.2))) {
+            Toggle(isOn: $alsoOn.animation(Motion.quick)) {
                 Text("Also track")
                     .font(Look.font(21))
             }
@@ -188,7 +188,7 @@ struct SettingsView: View {
             ForEach(Unit.allCases, id: \.self) { unit in
                 let isChosen = draft.unit == unit
                 Button {
-                    withAnimation(.easeOut(duration: 0.2)) { draft.unit = unit }
+                    withAnimation(Motion.quick) { draft.unit = unit }
                 } label: {
                     Text(unit.rawValue)
                         .font(Look.font(20))
@@ -239,7 +239,7 @@ private struct SwitchShape: View {
                     .frame(width: 32, height: 32)
                     .offset(x: isOn ? 12 : -12)
             }
-            .animation(.easeOut(duration: 0.18), value: isOn)
+            .animation(Motion.quick, value: isOn)
     }
 }
 
@@ -316,7 +316,7 @@ struct Roll: View {
         .highPriorityGesture(roll)
         // It opens over the rows around it, without pushing them.
         .frame(width: Look.valueWidth, height: 48)
-        .animation(.easeOut(duration: 0.18), value: isOpen)
+        .animation(Motion.quick, value: isOpen)
         .sensoryFeedback(.selection, trigger: value)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)

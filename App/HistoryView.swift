@@ -17,7 +17,7 @@ struct HistoryView: View {
                         .accessibilityAddTraits(.isHeader)
                     Spacer()
                     CloseButton(label: "Close history") {
-                        withAnimation(.easeInOut(duration: 0.35)) { model.showsHistory = false }
+                        withAnimation(Motion.sheetOut) { model.showsHistory = false }
                     }
                 }
                 .padding(.horizontal, 28)
@@ -25,7 +25,7 @@ struct HistoryView: View {
 
                 List(model.history) { entry in
                     Button {
-                        withAnimation(.easeOut(duration: 0.2)) { model.picking = .fixing(entry) }
+                        withAnimation(Motion.quick) { model.picking = .fixing(entry) }
                     } label: {
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
                             Look.tight(Clock.full(entry.time), by: -0.5)

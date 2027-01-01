@@ -5,9 +5,11 @@ struct RootView: View {
     @State private var model = AppModel()
     /// The first launch plays the intro, then asks for the name.
     @State private var introDone = false
-    /// How far a swipe has pulled the two screens sideways.
-    @State private var pull: CGFloat = 0
+    /// How far a swipe has pulled the two screens sideways. It goes back by itself when the finger lifts,
+    /// and also when the system takes the touch away.
+    @GestureState(resetTransaction: Transaction(animation: Motion.settle)) private var pull: CGFloat = 0
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let clock = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     private func colors(for track: Track) -> Theme {
@@ -39,13 +41,13 @@ struct RootView: View {
 
             if model.showsHistory {
                 HistoryView(model: model)
-                    .transition(.move(edge: .bottom))
+                    .transition(sheet)
                     .zIndex(1)
             }
 
             if model.showsSettings {
                 SettingsView(model: model)
-                    .transition(.move(edge: .bottom))
+                    .transition(sheet)
                     .zIndex(1)
             }
 
@@ -60,7 +62,8 @@ struct RootView: View {
                         TimePickerView(model: model, track: model.screen, fixing: entry)
                     }
                 }
-                .transition(.opacity)
+                // A wheel arrives from somewhere: it grows a touch as it fades in.
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.97)))
                 .zIndex(2)
             }
         }
@@ -79,6 +82,9 @@ struct RootView: View {
             if url.scheme == "bottletracker" { model.openTimePicker() }
         }
     }
+
+    /// Settings and history come up from the bottom and leave the same way. With Reduce Motion they fade.
+    private var sheet: AnyTransition { reduceMotion ? .opacity : .move(edge: .bottom) }
 
     /// Bottles, and beside it the second screen when "Also track" is on. Swipe sideways and the words change places,
     /// while the menu, the plus and the dots stay where they are.
@@ -124,7 +130,6 @@ struct RootView: View {
                         .environment(\.theme, near)
                 }
                 .padding(.top, 16)
-                .padding(.bottom, 6)
             }
             .contentShape(Rectangle())
             .simultaneousGesture(swipe(width: width))
@@ -133,7 +138,8 @@ struct RootView: View {
 
     private func swipe(width: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 14)
-            .onChanged { value in
+            // While the finger is down the words follow it exactly, with no easing.
+            .updating($pull) { value, pull, _ in
                 let across = value.translation.width
                 guard model.alsoOn, abs(across) > abs(value.translation.height) else { return }
                 // Pulling past the first or last screen resists.
@@ -142,15 +148,16 @@ struct RootView: View {
             }
             .onEnded { value in
                 guard model.alsoOn else { return }
+                // Where the finger was heading decides, so a quick flick counts as much as a long drag,
+                // and a flick back cancels.
                 let across = value.predictedEndTranslation.width
                 let sideways = abs(across) > abs(value.predictedEndTranslation.height)
-                withAnimation(.spring(duration: 0.34, bounce: 0)) {
+                withAnimation(Motion.settle) {
                     if sideways, model.screen == .bottle, across < -width / 3 {
                         model.screen = .other
                     } else if sideways, model.screen == .other, across > width / 3 {
                         model.screen = .bottle
                     }
-                    pull = 0
                 }
             }
     }
@@ -266,8 +273,8 @@ struct CloseButton: View {
 struct Press: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.92 : 1)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(Motion.press, value: configuration.isPressed)
     }
 }
 

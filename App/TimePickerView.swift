@@ -28,8 +28,8 @@ struct TimePickerView: View {
                     },
                     theme: { theme.showing(minutes(at: steps.time(at: $0))) },
                     label: "Time",
-                    onSave: { step in withAnimation(.easeOut(duration: 0.2)) { model.choose(time: steps.time(at: step)) } },
-                    onClose: { withAnimation(.easeOut(duration: 0.2)) { model.picking = nil } })
+                    onSave: { step in withAnimation(Motion.quick) { model.choose(time: steps.time(at: step)) } },
+                    onClose: { withAnimation(Motion.quick) { model.picking = nil } })
     }
 
     /// On the bottle screen the color shows the time since the last bottle, so going back brings the sun down.
@@ -59,7 +59,7 @@ struct AmountPickerView: View {
                     suffix: { _ in model.settings.unit.rawValue },
                     theme: { _ in theme },
                     label: "Amount",
-                    onSave: { step in withAnimation(.easeOut(duration: 0.2)) { model.choose(amount: amount(at: step)) } },
-                    onClose: { withAnimation(.easeOut(duration: 0.2)) { model.picking = nil } })
+                    onSave: { step in withAnimation(Motion.quick) { model.choose(amount: amount(at: step)) } },
+                    onClose: { withAnimation(Motion.quick) { model.picking = nil } })
     }
 }
