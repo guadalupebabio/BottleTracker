@@ -5,9 +5,8 @@ struct RootView: View {
     @State private var model = AppModel()
     /// The first launch plays the intro, then asks for the name.
     @State private var introDone = false
-    /// How far a swipe has pulled the two screens sideways. It goes back by itself when the finger lifts,
-    /// and also when the system takes the touch away.
-    @GestureState(resetTransaction: Transaction(animation: Motion.settle)) private var pull: CGFloat = 0
+    /// How far the words are between the two screens: 0 on bottles, 1 on the second screen.
+    @State private var swiped = 0.0
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let clock = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
@@ -86,80 +85,90 @@ struct RootView: View {
     /// Settings and history come up from the bottom and leave the same way. With Reduce Motion they fade.
     private var sheet: AnyTransition { reduceMotion ? .opacity : .move(edge: .bottom) }
 
+    /// The screen in front, for the sideways scroll view. Swiping changes it, and changing it scrolls.
+    private var page: Binding<Track?> {
+        Binding(get: { model.screen }, set: { new in
+            if let new, new != model.screen { model.screen = new }
+        })
+    }
+
     /// Bottles, and beside it the second screen when "Also track" is on. Swipe sideways and the words change places,
     /// while the menu, the plus and the dots stay where they are.
     private var screens: some View {
-        GeometryReader { space in
-            let width = space.size.width
-            // 0 on the bottle screen, 1 on the second, and in between while a finger is pulling.
-            let progress: Double = model.alsoOn ? min(1, max(0, Double(model.screen.rawValue) - Double(pull / width))) : 0
-            // What stays in place takes the colors of the screen that is nearer.
-            let near = colors(for: progress > 0.5 ? .other : .bottle)
-            ZStack {
-                SwipeBackdrop(bottle: colors(for: .bottle), other: colors(for: .other), progress: progress)
-                    .ignoresSafeArea()
+        // 0 on the bottle screen, 1 on the second, and in between on the way.
+        let progress = model.alsoOn ? swiped : 0
+        // What stays in place takes the colors of the screen that is nearer.
+        let near = colors(for: progress > 0.5 ? .other : .bottle)
+        return ZStack {
+            SwipeBackdrop(bottle: colors(for: .bottle), other: colors(for: .other), progress: progress)
+                .ignoresSafeArea()
 
-                VStack(spacing: 0) {
-                    ZStack(alignment: .topTrailing) {
-                        HStack(alignment: .top, spacing: 0) {
-                            ForEach(model.alsoOn ? Track.allCases : [Track.bottle], id: \.self) { track in
-                                let look = colors(for: track)
-                                ScreenWords(model: model, track: track)
-                                    .padding(.horizontal, 28)
-                                    .frame(width: width, alignment: .topLeading)
-                                    .foregroundStyle(look.ink)
-                                    .environment(\.theme, look)
-                                    // The words that leave fade a little on the way out.
-                                    .opacity(1 - 0.7 * abs(Double(track.rawValue) - progress))
-                                    .accessibilityHidden(track != model.screen)
-                            }
-                        }
-                        .frame(width: width, alignment: .leading)
-                        .offset(x: -CGFloat(model.screen.rawValue) * width + pull)
-
-                        MenuButton(model: model)
-                            .padding(.trailing, 28)
-                            .foregroundStyle(near.ink)
+            // The words are pages in a real scroll view. It follows the finger, a flick is enough,
+            // and it tells a swipe from a tap by itself: a swipe never opens the history.
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: 0) {
+                    ForEach(model.alsoOn ? Track.allCases : [Track.bottle], id: \.self) { track in
+                        let look = colors(for: track)
+                        ScreenWords(model: model, track: track)
+                            .padding(.horizontal, 28)
+                            .padding(.top, 16)
+                            .frame(maxHeight: .infinity, alignment: .top)
+                            .containerRelativeFrame(.horizontal)
+                            .foregroundStyle(look.ink)
+                            .environment(\.theme, look)
+                            // The words that leave fade a little on the way out.
+                            .opacity(1 - 0.7 * abs(Double(track.rawValue) - progress))
+                            .accessibilityHidden(track != model.screen)
                     }
-
-                    Spacer(minLength: 16)
-
-                    ScreenControls(model: model, progress: progress)
-                        .padding(.horizontal, 28)
-                        .foregroundStyle(near.ink)
-                        .environment(\.theme, near)
                 }
-                .padding(.top, 16)
+                .scrollTargetLayout()
             }
-            .contentShape(Rectangle())
-            .simultaneousGesture(swipe(width: width))
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: page)
+            .scrollIndicators(.hidden)
+            .scrollDisabled(!model.alsoOn)
+            .modifier(PageProgress(progress: $swiped, screen: model.screen))
+
+            // What holds still. Only the buttons take touches here, so a swipe between them still reaches the words.
+            VStack(spacing: 0) {
+                HStack {
+                    Spacer()
+                    MenuButton(model: model)
+                }
+                .padding(.trailing, 28)
+
+                Spacer(minLength: 16)
+
+                ScreenControls(model: model, progress: progress)
+                    .padding(.horizontal, 28)
+            }
+            .padding(.top, 16)
+            .foregroundStyle(near.ink)
+            .environment(\.theme, near)
         }
     }
+}
 
-    private func swipe(width: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 14)
-            // While the finger is down the words follow it exactly, with no easing.
-            .updating($pull) { value, pull, _ in
-                let across = value.translation.width
-                guard model.alsoOn, abs(across) > abs(value.translation.height) else { return }
-                // Pulling past the first or last screen resists.
-                let pastTheEnd = (model.screen == .bottle && across > 0) || (model.screen == .other && across < 0)
-                pull = pastTheEnd ? across * 0.25 : across
+/// Tells how far a sideways scroll view has moved, in pages.
+private struct PageProgress: ViewModifier {
+    @Binding var progress: Double
+    let screen: Track
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollGeometryChange(for: Double.self) { geometry in
+                let width = geometry.containerSize.width
+                guard width > 0 else { return 0 }
+                return min(1, max(0, Double(geometry.contentOffset.x / width)))
+            } action: { _, new in
+                progress = new
             }
-            .onEnded { value in
-                guard model.alsoOn else { return }
-                // Where the finger was heading decides, so a quick flick counts as much as a long drag,
-                // and a flick back cancels.
-                let across = value.predictedEndTranslation.width
-                let sideways = abs(across) > abs(value.predictedEndTranslation.height)
-                withAnimation(Motion.settle) {
-                    if sideways, model.screen == .bottle, across < -width / 3 {
-                        model.screen = .other
-                    } else if sideways, model.screen == .other, across > width / 3 {
-                        model.screen = .bottle
-                    }
-                }
+        } else {
+            // Before iOS 18 the scroll view does not say where it is: the colors follow once the screen has changed.
+            content.onChange(of: screen, initial: true) { _, new in
+                withAnimation(Motion.settle) { progress = Double(new.rawValue) }
             }
+        }
     }
 }
 
@@ -198,6 +207,8 @@ struct SwipeBackdrop: View, Animatable {
 struct RoundButton: View {
     let symbol: String
     let label: String
+    /// A lighter button for a moment, to show that the tap was taken.
+    var light = false
     let action: () -> Void
     @Environment(\.theme) private var theme
 
@@ -205,11 +216,14 @@ struct RoundButton: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 30, weight: .semibold))
+                .contentTransition(.symbolEffect(.replace))
                 .foregroundStyle(theme.onButton)
                 .frame(width: 96, height: 96)
-                .background(theme.ink, in: Circle())
+                .background(theme.ink.opacity(light ? 0.5 : 1), in: Circle())
         }
         .buttonStyle(Press())
+        .animation(Motion.quick, value: light)
+        .animation(Motion.quick, value: symbol)
         .accessibilityLabel(label)
     }
 }

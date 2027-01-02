@@ -41,6 +41,9 @@ struct BottleLog {
     /// What the second screen tracks, for example "medicine". Empty while it is switched off.
     var also: String { defaults.string(forKey: Key.also.rawValue) ?? "" }
 
+    /// What the second screen is called while it has no name. The history shows it as a star.
+    static let unnamed = "★"
+
     /// "Medicine" and "medicine " are the same list.
     static func same(_ one: String, _ other: String) -> Bool {
         one.trimmingCharacters(in: .whitespaces).lowercased() == other.trimmingCharacters(in: .whitespaces).lowercased()

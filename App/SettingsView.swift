@@ -22,18 +22,20 @@ struct SettingsView: View {
         _draft = State(initialValue: model.settings)
         _name = State(initialValue: model.babyName)
         _alsoOn = State(initialValue: model.alsoOn)
-        _alsoName = State(initialValue: model.alsoOn ? model.also : model.alsoName)
+        _alsoName = State(initialValue: model.alsoOn ? (model.alsoUnnamed ? "" : model.also) : model.alsoName)
     }
 
-    /// What Save would store for the second screen: its name, or nothing while it is off.
-    private var also: String { alsoOn ? alsoName.trimmingCharacters(in: .whitespaces) : "" }
+    private var called: String { alsoName.trimmingCharacters(in: .whitespaces) }
+
+    /// What Save would store for the second screen: its name, a star while it has none, or nothing while it is off.
+    private var also: String { alsoOn ? (called.isEmpty ? BottleLog.unnamed : called) : "" }
 
     private var hasChanges: Bool {
         draft != model.settings || name != model.babyName || also != model.also
     }
 
-    /// Save shows once something changed. A second screen needs its name first.
-    private var canSave: Bool { hasChanges && !(alsoOn && also.isEmpty) }
+    /// Save shows once something changed. The second screen does not need a name.
+    private var canSave: Bool { hasChanges }
 
     var body: some View {
         ZStack {
@@ -89,7 +91,7 @@ struct SettingsView: View {
 
     private func save() {
         typing = nil
-        model.save(draft, babyName: name, also: also)
+        model.save(draft, babyName: name, alsoOn: alsoOn, called: called)
         close()
     }
 
@@ -162,7 +164,8 @@ struct SettingsView: View {
         }
     }
 
-    /// "Also track" adds a second screen. Its name is asked for as soon as it is switched on.
+    /// "Also track" adds a second screen. The name is optional: the field waits to be tapped,
+    /// so switching it on does not bring the keyboard up.
     private var second: some View {
         VStack(spacing: 6) {
             Toggle(isOn: $alsoOn.animation(Motion.quick)) {
@@ -171,7 +174,7 @@ struct SettingsView: View {
             }
             .toggleStyle(Switch())
             .onChange(of: alsoOn) { _, isOn in
-                typing = isOn ? .also : nil
+                if !isOn, typing == .also { typing = nil }
             }
 
             SettingRow("Called", weight: .regular) {

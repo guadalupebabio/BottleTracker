@@ -13,7 +13,7 @@ struct ScreenWords: View {
         Group {
             if showing.last == nil {
                 // One word per line. The top of the letters lines up with the menu.
-                BigLines(lines: ["Log", "your", "first", word])
+                BigLines(lines: model.firstLines(track))
             } else {
                 last
             }
@@ -87,7 +87,8 @@ struct ScreenControls: View {
             next
                 .padding(.bottom, 20)
 
-            RoundButton(symbol: model.showing(track).justLogged ? "checkmark" : "plus", label: logLabel) {
+            // Right after logging the plus is a check on a lighter button, then it turns back.
+            RoundButton(symbol: model.showing(track).justLogged ? "checkmark" : "plus", label: logLabel, light: model.showing(track).justLogged) {
                 model.logNow(track)
             }
 
@@ -162,7 +163,7 @@ struct ScreenControls: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(track == .bottle ? "Show \(model.also)" : "Show bottles")
+            .accessibilityLabel(track == .bottle ? "Show \(model.word(.other))" : "Show bottles")
         } else {
             Color.clear
                 .frame(height: 44)

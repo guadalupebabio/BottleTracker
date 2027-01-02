@@ -27,7 +27,7 @@ struct Preferences: Equatable {
     var hoursBetweenBottles = 4
     var unit = Unit.milliliters
 
-    static let hourChoices = Array(1...6)
+    static let hourChoices = Array(1...12)
 
     var closeTime: Double { Double(hoursBetweenBottles * 60) }
 

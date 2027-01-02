@@ -107,9 +107,17 @@ final class AppModel {
         track == .bottle ? bottleShowing : otherShowing
     }
 
-    /// "bottle", or the second screen's name.
+    /// The second screen is on but was given no name.
+    var alsoUnnamed: Bool { also == BottleLog.unnamed }
+
+    /// "bottle", or the second screen's name. Without a name it is a "log".
     func word(_ track: Track) -> String {
-        track == .bottle ? "bottle" : also
+        track == .bottle ? "bottle" : alsoUnnamed ? "log" : also
+    }
+
+    /// The four big lines before anything is logged: "Log your first bottle".
+    func firstLines(_ track: Track) -> [String] {
+        track == .other && alsoUnnamed ? ["Add", "your", "first", "log"] : ["Log", "your", "first", word(track)]
     }
 
     /// The time of the latest entry on that screen.
@@ -271,16 +279,16 @@ final class AppModel {
         if history.isEmpty { showsHistory = false }
     }
 
-    /// Save in settings. The second screen is on when `also` has a name.
+    /// Save in settings. The second screen can be on without a name: then it is a plain "log", with a star in the history.
     /// A new name starts a new list: what was logged before keeps the name it had, in the history.
-    func save(_ new: Preferences, babyName name: String, also word: String) {
+    func save(_ new: Preferences, babyName name: String, alsoOn: Bool, called: String) {
         new.save(to: log.defaults)
         settings = new
-        let second = word.trimmingCharacters(in: .whitespaces)
+        let second = called.trimmingCharacters(in: .whitespaces)
         change {
             log.rename(name.trimmingCharacters(in: .whitespaces))
-            if !second.isEmpty { log.alsoName = second }
-            log.setAlso(second)
+            if alsoOn { log.alsoName = second }
+            log.setAlso(alsoOn ? (second.isEmpty ? BottleLog.unnamed : second) : "")
         }
     }
 
