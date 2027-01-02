@@ -22,7 +22,7 @@ struct SettingsView: View {
         _draft = State(initialValue: model.settings)
         _name = State(initialValue: model.babyName)
         _alsoOn = State(initialValue: model.alsoOn)
-        _alsoName = State(initialValue: model.alsoOn ? (model.alsoUnnamed ? "" : model.also) : model.alsoName)
+        _alsoName = State(initialValue: model.alsoOn && !model.alsoUnnamed ? model.also : "")
     }
 
     private var called: String { alsoName.trimmingCharacters(in: .whitespaces) }
@@ -174,7 +174,11 @@ struct SettingsView: View {
             }
             .toggleStyle(Switch())
             .onChange(of: alsoOn) { _, isOn in
-                if !isOn, typing == .also { typing = nil }
+                // Switching off forgets the name: the next time starts from the example.
+                if !isOn {
+                    if typing == .also { typing = nil }
+                    alsoName = ""
+                }
             }
 
             SettingRow("Called", weight: .regular) {

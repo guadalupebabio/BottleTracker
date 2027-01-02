@@ -62,8 +62,6 @@ final class AppModel {
     private(set) var babyName = ""
     /// What the second screen tracks. Empty while it is switched off.
     private(set) var also = ""
-    /// The last name it had, for the settings field.
-    private(set) var alsoName = ""
     private(set) var hasStarted = false
     private(set) var now = Date().wholeMinute
 
@@ -115,9 +113,10 @@ final class AppModel {
         track == .bottle ? "bottle" : alsoUnnamed ? "log" : also
     }
 
-    /// The four big lines before anything is logged: "Log your first bottle".
+    /// The four big lines before anything is logged: "Log Niko’s first bottle", or "your" while the baby has no name.
     func firstLines(_ track: Track) -> [String] {
-        track == .other && alsoUnnamed ? ["Add", "your", "first", "log"] : ["Log", "your", "first", word(track)]
+        let whose = babyName.isEmpty ? "your" : "\(babyName)’s"
+        return track == .other && alsoUnnamed ? ["Add", whose, "first", "log"] : ["Log", whose, "first", word(track)]
     }
 
     /// The time of the latest entry on that screen.
@@ -150,7 +149,6 @@ final class AppModel {
         if savedExtras != extras { extras = savedExtras }
         if babyName != log.babyName { babyName = log.babyName }
         if also != log.also { also = log.also }
-        if alsoName != log.alsoName { alsoName = log.alsoName }
         if !alsoOn, screen == .other { screen = .bottle }
         for track in Track.allCases where landing[track] == nil {
             let last = latest(track)
@@ -288,7 +286,7 @@ final class AppModel {
         showsHistory = false
     }
 
-    /// Save in settings. The second screen can be on without a name: then it is a plain "log", with a star in the history.
+    /// Save in settings. Switching the second screen off forgets its name. It can be on without a name: then it is a plain "log", with a star in the history.
     /// A new name starts a new list: what was logged before keeps the name it had, in the history.
     func save(_ new: Preferences, babyName name: String, alsoOn: Bool, called: String) {
         new.save(to: log.defaults)
@@ -296,7 +294,6 @@ final class AppModel {
         let second = called.trimmingCharacters(in: .whitespaces)
         change {
             log.rename(name.trimmingCharacters(in: .whitespaces))
-            if alsoOn { log.alsoName = second }
             log.setAlso(alsoOn ? (second.isEmpty ? BottleLog.unnamed : second) : "")
         }
     }
