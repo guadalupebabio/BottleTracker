@@ -67,7 +67,7 @@ The settings are in the app: tap the three dots. The baby's name and the second 
 
 ## The second screen
 
-- "Also track" needs a name before Save appears. The name is what the screen says: "last medicine was at".
+- "Also track" works without a name. With a name the screen says it: "last medicine was at". Without one it says "last log was at", and its entries show a star in the history.
 - Entries keep the name they were logged under. A new name starts a new, empty list, and the old entries stay in the history with their old name. Going back to an old name brings its entries back.
 - The history is one list for both screens. Bottles are plain, and second-screen entries show their name.
 - The screen always shows the latest entry by clock time. Logging an earlier time is saved and confirmed with a check, and the screen keeps showing the latest.
