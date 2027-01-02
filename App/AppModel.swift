@@ -279,6 +279,15 @@ final class AppModel {
         if history.isEmpty { showsHistory = false }
     }
 
+    /// "Delete all" in the history: every bottle and every entry of the second screen, under any name.
+    func deleteAll() {
+        change {
+            for bottle in log.bottles { log.remove(bottle.time) }
+            for extra in log.extras { log.removeExtra(extra.time) }
+        }
+        showsHistory = false
+    }
+
     /// Save in settings. The second screen can be on without a name: then it is a plain "log", with a star in the history.
     /// A new name starts a new list: what was logged before keeps the name it had, in the history.
     func save(_ new: Preferences, babyName name: String, alsoOn: Bool, called: String) {
